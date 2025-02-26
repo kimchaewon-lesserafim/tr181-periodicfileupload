@@ -1,0 +1,5 @@
+%define {
+    object PeriodicFileUpload {
+        string Banner = "Hello World";
+    }
+}
