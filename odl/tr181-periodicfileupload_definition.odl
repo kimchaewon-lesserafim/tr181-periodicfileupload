@@ -1,5 +1,224 @@
 %define {
+    /*
+     * This object contains parameters that control periodic uploading of data (e.g. logs, process crashdumps and kernel oopses) to a remote server.
+     * It provides a global enable/disable switch and lists the supported protocols.
+     * Individual upload configurations are defined in the Profile object.
+     * @version 2.19
+     */
     object PeriodicFileUpload {
-        string Banner = "Hello World";
+        /*
+         * Indicates whether or not periodic upload is enabled.
+         * The default value SHOULD be false.
+         * @version 2.19
+         */
+        bool Enable = false;
+
+        /*
+         * Comma-separated list of strings. Indicates the protocols that are supported.
+         * Each list item is an enumaration of:
+         *  - HTTP (As defined in [RFC9110])
+         *  - HTTPS (As defined in [RFC9110])
+         * @version 2.19
+         */
+        %read-only csv_string SupportedProtocols = "HTTP,HTTPS";
+
+        /*
+         * This object contains parameters relating to configuration for periodic uploading of log files, process crashdumps and kernel oopses to a designated File Server.
+         * Each table entry can be referenced by zero or more objects that have the PeriodicFileUploadProfileRef parameter.
+         * The periodic upload will upload data for all of the objects that reference it.
+         * At most one entry in this table can exist with a given value for Alias, or with a given value for Name. On creation of a new table entry, the Agent MUST (if not supplied by the Controller on creation) choose initial values for Alias and Name such that the new entry does not conflict with any existing entries.
+         * @version 2.19
+         */
+        object Profile[] {
+            /*
+             * The number of entries in the Profile table.
+             * @version 2.19
+             */
+            counted with ProfileNumberOfEntries;
+
+            /*
+             * Enables or disables this entry. If this entry is disabled then its periodic uploads are not performed.
+             * The default value SHOULD be false.
+             * @version 2.19
+             */
+            bool Enable = false;
+
+            /*
+             * [Alias] A non-volatile unique key used to reference this instance. Alias provides a mechanism for a Controller to label this instance for future reference.
+             * The following mandatory constraints MUST be enforced:
+             *  - The value MUST NOT be empty.
+             *  - The value MUST start with a letter.
+             *  - If the value is not assigned by the Controller at creation time, the Agent MUST assign a value with an “cpe-” prefix.
+             * Once it’s been set, this parameter is immutable.
+             * If the value isn’t assigned by the Controller on creation, the Agent MUST choose an initial value that doesn’t conflict with any existing entries.
+             * This is a non-functional key and its value MUST NOT change once it’s been assigned by the Controller or set internally by the Agent.
+             * @version 2.19
+             */
+             %write-once %unique %key string Alias {
+                on action validate call check_maximum_length 64;
+             }
+
+            /*
+             * The textual name of the interface as assigned by the Device.
+             * If the value isn’t assigned by the Controller on creation, the Agent MUST choose an initial value that doesn’t conflict with any existing entries.
+             * This is a non-functional key and its value MUST NOT change once it’s been assigned by the Controller or set internally by the Agent.
+             * @version 2.19
+             */
+            string Name {
+                default "";
+                on action validate call check_maximum_length 64;
+            }
+
+            /*
+             * The value MUST be a member of the list reported by the SupportedProtocols parameter. Protocol being used.
+             * @version 2.19
+             */
+            string Protocol {
+                default "HTTP";
+                on action validate call check_is_in "PeriodicFileUpload.SupportedProtocols";
+            }
+
+            /*
+             * The file upload interval in seconds. Each file upload is tried based on this interval and TimeReference.
+             * File upload intervals MUST begin every UploadInterval seconds.
+             * If UploadInterval is changed while Periodic File Upload is enabled, the first file upload interval begins immediately.
+             * For example, if UploadInterval is 86400 (a day) and if TimeReference is set to UTC midnight on some day (in the past, present, or future) then the Device will upload its file(s) at midnight every 24 hours.
+             * @version 2.19
+             */
+            uint32 UploadInterval {
+                default 86400;
+                on action validate call check_minimum 1;
+            }
+
+            /*
+             * An absolute time reference in UTC to determine when the file will be transmitted. Each file upload interval MUST complete at this reference time plus or minus an integer multiple of UploadInterval, unless unable to due to higher prioritized operations.
+             * TimeReference is used only to set the “phase” of the file upload intervals. The actual value of TimeReference can be arbitrarily far into the past or future.
+             * If TimeReference is changed while periodic file upload is enabled, the first file upload interval begins immediately.
+             * The Unknown Time value as defined in [TR-106] indicates that no particular time reference is specified. That is, the Device MAY locally choose the time reference, and is required only to adhere to the specified file upload intervals.
+             * If absolute time is not available to the Device, its file upload interval behavior MUST be the same as if the TimeReference parameter was set to the Unknown Time value.
+             * For example, if UploadInterval is 86400 (a day) and if TimeReference is set to UTC midnight on some day (in the past, present, or future) then the Device will upload its file(s) at midnight every 24 hours.
+             * Note that, if TimeReference is set to a time other than the Unknown Time, the first file upload interval (which has to begin immediately) will almost certainly be shorter than UploadInterval). This is why TimeReference is defined in terms of when file upload intervals complete rather than start.
+             * @version 2.19
+             */
+            datetime TimeReference;
+
+            /*
+             * This object defines the HTTP/HTTPS transport properties for a periodic file upload profile. This object is used when the Protocol parameter has a value of HTTP.
+             * For authentication purposes the Device MUST support HTTP Basic and Digest Access Authentication as defined in [RFC7617] and [RFC7616].
+             * @version 2.19
+             */
+            object HTTP {
+
+                /*
+                 * [URL] The URL of the server receiving the periodic file uploads.
+                 * @version 2.19
+                 */
+                string URL {
+                    default "";
+                    on action validate call check_maximum_length 2048;
+                }
+
+                /*
+                 * Username used to authenticate the Device when making a connection to the file upload server.
+                 * An empty string indicates that the username will not be used during the authentication process.
+                 * @version 2.19
+                 */
+                string Username {
+                    default "";
+                    on action validate call check_maximum_length 256;
+                }
+
+                /*
+                 * Password used to authenticate the Device when making a connection to the file upload server.
+                 * An empty string indicates that the password will not be used during the authentication process.
+                 * When read, this parameter returns an empty string, regardless of the actual value.
+                 * @version 2.19
+                 */
+                string Password {
+                    default "";
+                    on action validate call check_maximum_length 256;
+                }
+
+                /*
+                 * Comma-separated list of strings. Indicates the HTTP Compression mechanism(s) supported by this Device for the purposes of transferring the data.
+                 * Each list item is an enumeration of:
+                 *  - GZIP (As defined in [Section 3.5/RFC2616])
+                 *  - Compress (As defined in [Section 3.5/RFC2616])
+                 *  - Deflate (As defined in [Section 3.5/RFC2616])
+                 * @version 2.19
+                 */
+                csv_string SupportedCompressions = "None,GZIP,Compress,Deflate";
+
+                /*
+                 * The value MUST be a member of the list reported by the CompressionsSupported parameter, or else be None.
+                 * The value of this parameter represents the HTTP Compression mechanism to be used by the Device when transferring data to the file upload server.
+                 * @version 2.19
+                 */
+                string Compression {
+                    default "None";
+                    on action validate call check_is_in "PeriodicFileUpload.Profile.{i}.HTTP.SupportedCompressions";
+                }
+
+                /*
+                 * Comma-separated list of strings. Indicates the HTTP method(s) supported by this Device for the purposes of transferring data.
+                 * Each list item is an enumeration of:
+                 *  - POST (As defined in [Section 9.5/RFC2616])
+                 *  - PUT (As defined in [Section 9.6/RFC2616])
+                 * @version 2.19
+                 */
+                csv_string SupportedMethods = "POST,PUT";
+
+                /*
+                 * The value MUST be a member of the list reported by the MethodsSupported parameter.
+                 * The value of this parameter represents the HTTP method to be used by the Device when transferring data to the file upload server.
+                 * @version 2.19
+                 */
+                string Method {
+                    default "POST";
+                    on action validate call check_is_in "PeriodicFileUpload.Profile.{i}.HTTP.SupportedMethods";
+                }
+
+                /*
+                 * When true, the Device encodes the HTTP Date Header [Section 14.18/RFC2616] in the HTTP client request.
+                 * @version 2.19
+                 */
+                bool UseDateHeader = true;
+
+                /*
+                 * When true, the Device retries unsuccessful attempts to transfer the remaining files.
+                 * @version 2.19
+                 */
+                bool RetryEnable = false;
+
+                /*
+                 * Configures the data transfer retry wait interval, in seconds, as specified in [Annex A.1.2.1/TR-369]. !!!TODO: Check this ref and decide what to do with text here!!!
+                 * The device MUST use a random value between RetryMinimumWaitInterval and (RetryMinimumWaitInterval * RetryIntervalMultiplier / 1000) as the first retry wait interval. Other values in the retry pattern MUST be calculated using this value as a starting point.
+                 * @version 2.19
+                 */
+                uint16 RetryMinimumWaitInterval {
+                    default 5;
+                    on action validate call check_range [1, 65535];
+                }
+
+                /*
+                 * Configures the retry interval multiplier as specified in [Annex A.1.2.1/TR-369]. !!!TODO: Check this ref and decide what to do with text here!!!
+                 * This value is expressed in units of 0.001. Hence the values of the multiplier range between 1.000 and 65.535.
+                 * The device MUST use a random value between RetryMinimumWaitInterval and (RetryMinimumWaitInterval * RetryIntervalMultiplier / 1000) as the first retry wait interval. Other values in the retry pattern MUST be calculated using this value as a starting point.
+                 * @version 2.19
+                 */
+                uint16 RetryIntervalMultiplier {
+                    default 2000;
+                    on action validate call check_range [1000, 65535];
+                }
+
+                /*
+                 * Determines whether or not file transfers that have failed are required to be persisted across reboots.
+                 * If PersistAcrossReboot is true, then failed file transfers MUST be persisted across reboots.
+                 * If PersistAcrossReboot is false, then failed file transfers are not required to be persisted across reboots.
+                 * @version 2.19
+                 */
+                bool PersistAcrossReboot = false;
+            }
+        }
     }
 }

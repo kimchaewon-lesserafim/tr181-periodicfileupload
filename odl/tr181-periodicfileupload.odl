@@ -38,7 +38,3 @@ include "${name}_definition.odl";
     entry-point "${name}".main;
 }
 
-%populate {
-    //on event "*" call print_event;
-    on event "app:start" call app_start;
-}
