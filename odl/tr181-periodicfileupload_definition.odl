@@ -22,6 +22,8 @@
          */
         %read-only csv_string SupportedProtocols = "HTTP,HTTPS";
 
+        csv_string '${prefix_}SupportedPolicies' = "Strict";
+
         /*
          * This object contains parameters relating to configuration for periodic uploading of log files, process crashdumps and kernel oopses to a designated File Server.
          * Each table entry can be referenced by zero or more objects that have the PeriodicFileUploadProfileRef parameter.

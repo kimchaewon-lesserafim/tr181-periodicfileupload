@@ -69,6 +69,7 @@ int _main(int reason, amxd_dm_t* dm, amxo_parser_t* parser);
 void _app_start(const char* const sig_name, const amxc_var_t* const data, void* const priv);
 amxd_dm_t* get_periodic_fupload_dm(void);
 amxo_parser_t* get_periodic_fupload_parser(void);
+void _dm_file_added(const char* const sig_name, const amxc_var_t* const data, void* const priv);
 
 #ifdef __cplusplus
 }
