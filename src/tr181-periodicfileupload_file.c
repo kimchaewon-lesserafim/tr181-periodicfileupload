@@ -59,10 +59,64 @@
 #include <amxb/amxb.h>
 #include <amxo/amxo.h>
 #include "tr181-periodicfileupload.h"
+#include "libperiodicfileupload.h"
 
 #define ME "periodic-upload"
 
 void _dm_file_added(UNUSED const char* const sig_name,
-                    UNUSED const amxc_var_t* const data,
+                    const amxc_var_t* const data,
                     UNUSED void* const priv) {
+    amxd_object_t* file = amxd_dm_signal_get_object(periodic_fupload_get_dm(), data);
+    amxd_object_t* instance = amxd_object_get_instance(file, NULL, GET_UINT32(data, "index"));
+
+    if(!periodic_fupload_enabled() ||
+       (amxd_object_get_bool(instance, "Enable", NULL) == false)) {
+        return;
+    }
+    SAH_TRACEZ_NOTICE(ME, "New file (%s) has been added", amxd_object_get_name(instance, AMXD_OBJECT_NAMED));
+    periodicfileupload_register_file(amxd_object_get_name(instance, AMXD_OBJECT_NAMED),
+                                     GET_CHAR(amxd_object_get_param_value(instance, "InternalPath"), NULL),
+                                     GET_CHAR(amxd_object_get_param_value(instance, "ProfileReferences"), NULL));
+    periodicfileupload_set_interval(amxd_object_get_name(instance, AMXD_OBJECT_NAMED), amxd_object_get_uint32_t(instance, "UploadInterval", NULL));
+    periodicfileupload_start(amxd_object_get_name(instance, AMXD_OBJECT_NAMED));
+}
+
+void _dm_file_changed(UNUSED const char* const sig_name,
+                      const amxc_var_t* const data,
+                      UNUSED void* const priv) {
+    amxd_object_t* file = amxd_dm_signal_get_object(periodic_fupload_get_dm(), data);
+
+    if(!periodic_fupload_enabled()) {
+        return;
+    }
+    if((amxd_object_get_bool(file, "Enable", NULL) == false)) {
+        if((GETP_ARG(data, "parameters.Enable") != NULL) && (GETP_BOOL(data, "parameters.Enable.from") == true)) {
+            periodicfileupload_deregister_file(amxd_object_get_name(file, AMXD_OBJECT_NAMED));
+        }
+        return;
+    }
+    periodicfileupload_register_file(amxd_object_get_name(file, AMXD_OBJECT_NAMED),
+                                     GET_CHAR(amxd_object_get_param_value(file, "InternalPath"), NULL),
+                                     GET_CHAR(amxd_object_get_param_value(file, "ProfileReferences"), NULL));
+    periodicfileupload_set_interval(amxd_object_get_name(file, AMXD_OBJECT_NAMED), amxd_object_get_uint32_t(file, "UploadInterval", NULL));
+    periodicfileupload_start(amxd_object_get_name(file, AMXD_OBJECT_NAMED));
+}
+
+amxd_status_t _dm_file_destroyed(amxd_object_t* object,
+                                 UNUSED amxd_param_t* param,
+                                 amxd_action_t reason,
+                                 UNUSED const amxc_var_t* const args,
+                                 amxc_var_t* const retval,
+                                 UNUSED void* priv) {
+    amxd_status_t status = amxd_status_ok;
+
+    if(reason != action_object_destroy) {
+        status = amxd_status_function_not_implemented;
+        goto leave;
+    }
+    SAH_TRACEZ_NOTICE(ME, "File %s has been removed", amxd_object_get_name(object, AMXD_OBJECT_NAMED));
+    periodicfileupload_deregister_file(amxd_object_get_name(object, AMXD_OBJECT_NAMED));
+    amxc_var_clean(retval);
+leave:
+    return status;
 }

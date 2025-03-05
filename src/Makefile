@@ -12,7 +12,8 @@ TOPDIR = ..
 SRCDIR = ./
 INCDIR_PUB =
 INCDIR_PRIV = ../include_priv
-INCDIRS = $(INCDIR_PUB) $(INCDIR_PRIV) $(if $(STAGINGDIR), $(STAGINGDIR)/include) $(if $(STAGINGDIR), $(STAGINGDIR)/usr/include)
+LIBINCDIR = ../libperiodicfileupload/include
+INCDIRS = $(INCDIR_PUB) $(INCDIR_PRIV) $(LIBINCDIR) $(if $(STAGINGDIR), $(STAGINGDIR)/include) $(if $(STAGINGDIR), $(STAGINGDIR)/usr/include)
 STAGING_LIBDIR = $(if $(STAGINGDIR), -L$(STAGINGDIR)/lib) $(if $(STAGINGDIR), -L$(STAGINGDIR)/usr/lib)
 
 # files
@@ -34,7 +35,8 @@ else
 endif
 
 LDFLAGS += $(STAGING_LIBDIR) -shared -fPIC
-LDFLAGS += -lamxb -lamxc -lamxd -lamxo -lamxp -lamxm -lsahtrace -lfiletransfer
+LDFLAGS += -lamxb -lamxc -lamxd -lamxo -lamxp -lamxm -lsahtrace -lfiletransfer -lperiodicfileupload
+>>>>>>> PeriodicFileUpload: Create libperiodicfileupload (HOP-9023)
 
 # targets
 all: $(TARGET_SO)

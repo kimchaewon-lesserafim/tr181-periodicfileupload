@@ -20,16 +20,21 @@ endef
 
 # targets
 all:
+	$(MAKE) -C libperiodicfileupload all
 	$(MAKE) -C src all
 	$(MAKE) -C odl all
 
 clean:
+	$(MAKE) -C libperiodicfileupload clean
 	$(MAKE) -C src clean
 	$(MAKE) -C odl clean
 	$(MAKE) -C test clean
 
 install: all
 	$(INSTALL) -D -p -m 0755 output/$(MACHINE)/$(COMPONENT).so $(DEST)/usr/lib/amx/$(COMPONENT)/$(COMPONENT).so
+	$(INSTALL) -D -p -m 0755 output/$(MACHINE)/libperiodicfileupload.so $(DEST)/usr/lib/libperiodicfileupload.so
+	$(INSTALL) -d -m 0755 $(DEST)/$(INCLUDEDIR)/libperiodicfileupload
+	$(INSTALL) -D -p -m 0644 libperiodicfileupload/include/*.h $(DEST)$(INCLUDEDIR)/libperiodicfileupload/
 	$(INSTALL) -D -p -m 0644 odl/$(COMPONENT).odl $(DEST)/etc/amx/$(COMPONENT)/$(COMPONENT).odl
 	$(INSTALL) -D -p -m 0644 odl/$(COMPONENT)_definition.odl $(DEST)/etc/amx/$(COMPONENT)/$(COMPONENT)_definition.odl
 	$(INSTALL) -D -p -m 0644 odl/$(COMPONENT)_file_definition.odl $(DEST)/etc/amx/$(COMPONENT)/$(COMPONENT)_file_definition.odl
@@ -39,6 +44,9 @@ install: all
 
 package: all
 	$(INSTALL) -D -p -m 0755 output/$(MACHINE)/$(COMPONENT).so $(PKGDIR)/usr/lib/amx/$(COMPONENT)/$(COMPONENT).so
+	$(INSTALL) -D -p -m 0755 output/$(MACHINE)/libperiodicfileupload.so $(PKGDIR)/usr/lib/libperiodicfileupload.so
+	$(INSTALL) -d -m 0755 $(PKGDIR)/$(INCLUDEDIR)/libperiodicfileupload
+	$(INSTALL) -D -p -m 0644 libperiodicfileupload/include/*.h $(PKGDIR)$(INCLUDEDIR)/libperiodicfileupload/
 	$(INSTALL) -D -p -m 0644 odl/$(COMPONENT).odl $(PKGDIR)/etc/amx/$(COMPONENT)/$(COMPONENT).odl
 	$(INSTALL) -D -p -m 0644 odl/$(COMPONENT)_definition.odl $(PKGDIR)/etc/amx/$(COMPONENT)/$(COMPONENT)_definition.odl
 	$(INSTALL) -D -p -m 0644 odl/$(COMPONENT)_file_definition.odl $(PKGDIR)/etc/amx/$(COMPONENT)/$(COMPONENT)_file_definition.odl
