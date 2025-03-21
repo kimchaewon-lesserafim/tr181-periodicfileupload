@@ -6,17 +6,37 @@
             counted with FileNumberOfEntries;
             on action destroy call dm_file_destroyed;
 
+            /*
+             * Enable the upload of the file
+             */
             bool Enable = false;
 
+            /*
+             * [Alias] A non-volatile unique key used to reference this instance. Alias provides a mechanism for a Controller to label this instance for future reference.
+             * The following mandatory constraints MUST be enforced:
+             *  - The value MUST NOT be empty.
+             *  - The value MUST start with a letter.
+             *  - If the value is not assigned by the Controller at creation time, the Agent MUST assign a value with an “cpe-” prefix.
+             * Once it’s been set, this parameter is immutable.
+             * If the value isn’t assigned by the Controller on creation, the Agent MUST choose an initial value that doesn’t conflict with any existing entries.
+             * This is a non-functional key and its value MUST NOT change once it’s been assigned by the Controller or set internally by the Agent.
+             */
             %write-once %unique %key string Alias {
                 on action validate call check_maximum_length 64;
             }
 
+            /*
+             * Determines whom created this file.
+             */
             string Origin {
                 default "tr181-periodicfileupload";
                 on action validate call check_maximum_length 64;
             }
 
+            /*
+             * Path of the file that will be periodically uploaded on the filesystem.
+             * The file only need to exist at the moment of the upload.
+             */
             string InternalPath {
                 default "";
                 on action validate call check_maximum_length 2048;
@@ -34,6 +54,11 @@
                 on action validate call check_minimum 1;
             }
 
+            /*
+             * The value MUST be one or multiple Path Name of a table row. The Profile associated with the File entry. Example:
+             *  - Device.PeriodicFileUpload.Profile.1
+             *  - Device.PeriodicFileUpload.Profile.1,Device.PeriodicFileUpload.Profile.2
+             */
             csv_string ProfileReferences {
                 on action validate call check_maximum_length 256;
                 on action validate call csv_values_matches_regexp "^(Device\.)?PeriodicFileUpload\.Profile\.([^\.]*|\[.*\])+\.?$";
@@ -42,12 +67,21 @@
                 on action destroy call destroy_object_ref;
             }
 
-             object Policy {
+            object Policy {
+                	
+                /*
+                 * The value MUST be a member of the list reported by the SupportedPolicies parameter.
+                 * The value of this parameter represents the policy to be used by the Device when transferring data to the file upload server.
+                 */
                 string Name {
                     default "Strict";
                     on action validate call check_is_in "PeriodicFileUpload.${global_vendor_prefix_}SupportedPolicies";
                 }
 
+                /*
+                 * (UNIMPLEMENTED)
+                 * Determines whether the retry policy defined by the Profile should be applied to this file.
+                 */
                 bool Retry = false;
             }
         }
