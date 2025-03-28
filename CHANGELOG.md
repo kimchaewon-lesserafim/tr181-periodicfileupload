@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release v0.2.0 - 2025-03-28(16:39:38 +0000)
+
+### New
+
+- - [tr181-periodicfileupload] implement centralized logic and dm
+
 ## Release v0.1.0 - 2025-03-18(13:18:15 +0000)
 
 ### New
