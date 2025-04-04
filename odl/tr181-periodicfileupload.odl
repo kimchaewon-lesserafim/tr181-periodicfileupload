@@ -4,6 +4,7 @@
 
 %config {
     name = "tr181-periodicfileupload";
+    prefix_ = "X_PRPL-COM_";
     storage-type = "odl";
     storage-path = "${rw_data_path}/${name}";
 
@@ -28,9 +29,11 @@
     };
 }
 
+import "mod-dmext.so";
 import "${name}.so" as "${name}";
 
 include "${name}_definition.odl";
+include "${name}_file_definition.odl";
 #include "${name}_vars.odl";
 #include "${name}_caps.odl";
 

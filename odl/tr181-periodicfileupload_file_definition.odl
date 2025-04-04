@@ -1,0 +1,53 @@
+%define {
+
+    select PeriodicFileUpload {
+
+        object '${prefix_}File'[] {
+            counted with FileNumberOfEntries;
+
+            bool Enable = false;
+
+            %write-once %unique %key string Alias {
+                on action validate call check_maximum_length 64;
+            }
+
+            string Origin {
+                default "";
+                on action validate call check_maximum_length 64;
+            }
+
+            string InternalPath {
+                default "";
+                on action validate call check_maximum_length 2048;
+            }
+
+            csv_string ProfileReferences {
+                on action validate call check_maximum_length 256;
+                on action validate call csv_values_matches_regexp "^(Device\.)?PeriodicFileUpload\.Profile\.([^\.]*|\[.*\])+\.?$";
+                on action validate call check_is_object_ref  { "'Device.PeriodicFileUpload.'" = "PeriodicFileUpload." };
+                on action write call set_object_ref;
+                on action destroy call destroy_object_ref;
+            }
+
+            %read-only string LastUploadStatus {
+                default "Success";
+                on action validate call check_enum
+                    ["Success","Error"];
+            }
+
+            object Policy {
+                string Name {
+                    default "Strict";
+                    on action validate call check_is_in "PeriodicFileUpload.${prefix_}SupportedPolicies";
+                }
+
+                bool Retry = false;
+            }
+        }
+    }
+}
+
+%populate {
+    on event "dm:instance-added" call dm_file_added
+        filter 'path matches "^PeriodicFileUpload\.${prefix_}File\.$"';
+}
