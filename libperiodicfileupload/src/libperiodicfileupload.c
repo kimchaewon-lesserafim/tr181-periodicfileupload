@@ -71,9 +71,12 @@
 #define ME "libperiodicup"
 #define str_empty(str) (str == NULL || str[0] == '\0')
 
-static amxb_bus_ctx_t* _bus = NULL;
 static amxc_llist_t* _files = NULL;
 static amxo_parser_t* _parser = NULL;
+
+static inline amxb_bus_ctx_t* get_periodicfileupload_bus(void) {
+    return amxb_be_who_has("PeriodicFileUpload.");
+}
 
 static void fd_monitored_cb(int fd, UNUSED void* priv) {
     ftx_fd_event_handler(fd);
@@ -96,7 +99,9 @@ static pfu_file_t* get_file_by_id(const char* id) {
     when_str_empty(id, exit);
     amxc_llist_for_each(file_it, _files) {
         pfu_file_t* file = amxc_container_of(file_it, pfu_file_t, lit);
-        when_true_status(strcmp(file->id, id) == 0, exit, found_file = file);
+        if(file->id != NULL) {
+            when_true_status(strcmp(file->id, id) == 0, exit, found_file = file);
+        }
     }
 exit:
     return found_file;
@@ -110,9 +115,9 @@ static void get_profile_dm(pfu_profile_t* profile, amxc_var_t* ret) {
     when_null(profile, exit);
     when_str_empty(profile->name, exit);
     when_null(ret, exit);
-    when_null_trace(_bus, exit, ERROR, "Error while fetching %s dm. Has the library been init correctly?", profile->name);
+    when_null_trace(get_periodicfileupload_bus(), exit, ERROR, "Error while fetching %s dm. Has the library been init correctly?", profile->name);
     amxc_string_setf(&dotted_path, "%s.", profile->name);
-    rv = amxb_get(_bus, amxc_string_get(&dotted_path, 0), 1, ret, 1);
+    rv = amxb_get(get_periodicfileupload_bus(), amxc_string_get(&dotted_path, 0), 1, ret, 1);
     switch(rv) {
     case amxd_status_ok:
         profile->status = (GETP_BOOL(ret, "0.0.Enable") ? pfu_profile_status_ok : pfu_profile_status_disabled);
@@ -206,6 +211,7 @@ static void pfu_upload_timer_cb(UNUSED amxp_timer_t* timer, void* priv) {
     switch(file->policy) {
     case pfu_policy_strict:
         get_profile_dm(profile, &ret);
+        when_false_trace(profile->status == pfu_profile_status_ok, exit, ERROR, "Profile %s is either disable or unavailable (%d)", profile->name, profile->status);
         if(strcmp(GETP_CHAR(&ret, "0.0.Protocol"), "HTTP") == 0) {
             pfu_http_request(file, profile, &ret);
         }
@@ -225,10 +231,8 @@ static void delete_profile_from_it(amxc_llist_it_t* it) {
     when_null(it, exit);
     profile = amxc_container_of(it, pfu_profile_t, lit);
     when_null(profile, exit);
-    if(profile->name != NULL) {
-        free(profile->name);
-        profile->name = NULL;
-    }
+    free(profile->name);
+    profile->name = NULL;
     if(profile->upload_timer != NULL) {
         amxp_timer_delete(&profile->upload_timer);
     }
@@ -245,18 +249,12 @@ static void delete_file_from_it(amxc_llist_it_t* it) {
     file = amxc_container_of(it, pfu_file_t, lit);
     when_null(file, exit);
     amxc_llist_clean(&file->profiles, delete_profile_from_it);
-    if(file->file_url != NULL) {
-        free(file->file_url);
-        file->file_url = NULL;
-    }
-    if(file->profile_path != NULL) {
-        free(file->profile_path);
-        file->profile_path = NULL;
-    }
-    if(file->id != NULL) {
-        free(file->id);
-        file->id = NULL;
-    }
+    free(file->file_url);
+    file->file_url = NULL;
+    free(file->profile_path);
+    file->profile_path = NULL;
+    free(file->id);
+    file->id = NULL;
     free(file);
 exit:
     return;
@@ -265,11 +263,10 @@ exit:
 int periodicfileupload_init(amxo_parser_t* parser) {
     int rv = -1;
 
-    when_true_status(_bus != NULL && _files != NULL, exit, rv = 0);
+    when_true_status(_files != NULL, exit, rv = 0);
     when_null_trace(parser, exit, ERROR, "parser argument cannot be NULL");
     _parser = parser;
-    _bus = amxb_be_who_has("PeriodicFileUpload.");
-    when_null_trace(_bus, exit, ERROR, "Couldn't find bus for PeriodicFileUpload. (is tr181-periodicfileupload running?)");
+    when_null_trace(get_periodicfileupload_bus(), exit, ERROR, "Couldn't find bus for PeriodicFileUpload. (is tr181-periodicfileupload running?)");
     when_not_null(_files, exit);
     amxc_llist_new(&_files);
     when_null_trace(_files, exit, ERROR, "Couldn't allocate memory for list");
@@ -281,9 +278,8 @@ exit:
 }
 
 void periodicfileupload_deinit(void) {
-    if((_bus != NULL) && (_files != NULL)) {
+    if(_files != NULL) {
         amxc_llist_delete(&_files, delete_file_from_it);
-        _bus = NULL;
         _parser = NULL;
         ftx_clean();
     }
@@ -293,15 +289,15 @@ int periodicfileupload_register_file(const char* id, const char* internal_path, 
     int rv = -1;
     pfu_file_t* file = NULL;
 
-    when_null_trace(_bus, exit, ERROR, "Couldn't register file. (Has the library been init?)");
+    when_null_trace(get_periodicfileupload_bus(), exit, ERROR, "Couldn't register file. (PeriodicFileUpload plugin started?)");
     when_str_empty_trace(id, exit, ERROR, "id (%p) cannot be null or empty", id);
     when_str_empty_trace(internal_path, exit, ERROR, "internal_path (%p) cannot be null or empty", internal_path);
     when_str_empty_trace(profile_path, exit, ERROR, "profile_path (%p) cannot be null or empty", profile_path);
     file = get_file_by_id(id);
     if(file == NULL) {
-        file = malloc(sizeof(*file));
+        file = malloc(sizeof(pfu_file_t));
         when_null_trace(file, exit, ERROR, "Couldn't allocation memory for new file");
-        memset(file, 0, sizeof(*file));
+        memset(file, 0, sizeof(pfu_file_t));
         amxc_llist_it_init(&file->lit);
         amxc_llist_append(_files, &file->lit);
     }
@@ -394,7 +390,7 @@ int periodicfileupload_start(const char* id) {
         amxc_var_t ret;
 
         amxc_var_init(&ret);
-        profile = calloc(1, sizeof(*profile));
+        profile = calloc(1, sizeof(pfu_profile_t));
         when_null_trace(profile, clean_profile, ERROR, "Couldn't allocate memory for new profile (%s)", GETI_CHAR(&profiles, i));
         amxc_llist_it_init(&profile->lit);
         amxc_llist_append(&file->profiles, &profile->lit);
