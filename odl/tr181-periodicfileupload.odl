@@ -9,22 +9,28 @@
 
     system-signals = [ 17 ]; // enable SIGCHILD
 
+    scripts-directory = "/usr/bin/periodicfileupload/";
+
     import-dbg = false;
     odl = {
         dm-load = true,
+        load-dm-events = true,
         dm-save = true,
         dm-save-on-changed = true,
         dm-save-delay = 1000,
+        dm-defaults = "defaults.d/",
         directory = "${storage-path}/odl"
     };
-
+    dm-eventing-enabled = true;
+    dm-events-before-start = true;
     sahtrace = {
         type = "syslog",
         level = "${default_log_level}"
     };
 
     trace-zones = {
-        "periodicupload" = "${default_trace_zone_level}"
+        "periodic-upload" = "${default_trace_zone_level}",
+        "libperiodicup" = "${default_trace_zone_level}"
     };
 }
 

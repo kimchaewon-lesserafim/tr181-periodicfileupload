@@ -5,13 +5,13 @@
      * Individual upload configurations are defined in the Profile object.
      * @version 2.19
      */
-    object PeriodicFileUpload {
+    %persistent object 'PeriodicFileUpload' {
         /*
          * Indicates whether or not periodic upload is enabled.
          * The default value SHOULD be false.
          * @version 2.19
          */
-        bool Enable = false;
+        %persistent bool Enable = false;
 
         /*
          * Comma-separated list of strings. Indicates the protocols that are supported.
@@ -22,7 +22,7 @@
          */
         %read-only csv_string SupportedProtocols = "HTTP,HTTPS";
 
-        csv_string '${global_vendor_prefix_}SupportedPolicies' = "Strict";
+        %persistent csv_string SupportedPolicies = "Strict";
 
         /*
          * This object contains parameters relating to configuration for periodic uploading of log files, process crashdumps and kernel oopses to a designated File Server.
@@ -31,7 +31,7 @@
          * At most one entry in this table can exist with a given value for Alias, or with a given value for Name. On creation of a new table entry, the Agent MUST (if not supplied by the Controller on creation) choose initial values for Alias and Name such that the new entry does not conflict with any existing entries.
          * @version 2.19
          */
-        object Profile[] {
+        %persistent object Profile[] {
             /*
              * The number of entries in the Profile table.
              * @version 2.19
@@ -43,7 +43,7 @@
              * The default value SHOULD be false.
              * @version 2.19
              */
-            bool Enable = false;
+            %persistent bool Enable = false;
 
             /*
              * [Alias] A non-volatile unique key used to reference this instance. Alias provides a mechanism for a Controller to label this instance for future reference.
@@ -56,7 +56,7 @@
              * This is a non-functional key and its value MUST NOT change once it’s been assigned by the Controller or set internally by the Agent.
              * @version 2.19
              */
-             %write-once %unique %key string Alias {
+             %persistent %write-once %unique %key string Alias {
                 on action validate call check_maximum_length 64;
              }
 
@@ -66,7 +66,7 @@
              * This is a non-functional key and its value MUST NOT change once it’s been assigned by the Controller or set internally by the Agent.
              * @version 2.19
              */
-            string Name {
+            %persistent string Name {
                 default "";
                 on action validate call check_maximum_length 64;
             }
@@ -75,7 +75,7 @@
              * The value MUST be a member of the list reported by the SupportedProtocols parameter. Protocol being used.
              * @version 2.19
              */
-            string Protocol {
+            %persistent string Protocol {
                 default "HTTP";
                 on action validate call check_is_in "PeriodicFileUpload.SupportedProtocols";
             }
@@ -90,20 +90,20 @@
              * Note that, if TimeReference is set to a time other than the Unknown Time, the first file upload interval (which has to begin immediately) will almost certainly be shorter than UploadInterval). This is why TimeReference is defined in terms of when file upload intervals complete rather than start.
              * @version 2.19
              */
-            datetime TimeReference = "1970-01-01T00:00:00Z";
+            %persistent datetime TimeReference = "1970-01-01T00:00:00Z";
 
             /*
              * This object defines the HTTP/HTTPS transport properties for a periodic file upload profile. This object is used when the Protocol parameter has a value of HTTP.
              * For authentication purposes the Device MUST support HTTP Basic and Digest Access Authentication as defined in [RFC7617] and [RFC7616].
              * @version 2.19
              */
-            object HTTP {
+            %persistent object HTTP {
 
                 /*
                  * [URL] The URL of the server receiving the periodic file uploads.
                  * @version 2.19
                  */
-                string URL {
+                %persistent string URL {
                     default "";
                     on action validate call check_maximum_length 2048;
                 }
@@ -113,7 +113,7 @@
                  * An empty string indicates that the username will not be used during the authentication process.
                  * @version 2.19
                  */
-                string Username {
+                %persistent string Username {
                     default "";
                     on action validate call check_maximum_length 256;
                 }
@@ -124,7 +124,7 @@
                  * When read, this parameter returns an empty string, regardless of the actual value.
                  * @version 2.19
                  */
-                string Password {
+                %persistent string Password {
                     default "";
                     on action validate call check_maximum_length 256;
                 }
@@ -133,7 +133,7 @@
                  * CACert
                  * @version 2.19
                  */
-                %protected string CACert {
+                %persistent %read-only string CACert {
                     default "";
                     on action validate call check_maximum_length 256;
                 }
@@ -142,7 +142,7 @@
                  * CAPath
                  * @version 2.19
                  */
-                %protected string CAPath {
+                %persistent %read-only string CAPath {
                     default "";
                     on action validate call check_maximum_length 1024;
                 }
@@ -151,7 +151,7 @@
                  * ClientCert
                  * @version 2.19
                  */
-                %protected string ClientCert {
+                %persistent %read-only string ClientCert {
                     default "";
                     on action validate call check_maximum_length 1024;
                 }
@@ -160,7 +160,7 @@
                  * PrivateKey
                  * @version 2.19
                  */
-                %protected string PrivateKey {
+                %persistent %read-only string PrivateKey {
                     default "";
                     on action validate call check_maximum_length 1024;
                 }
@@ -173,7 +173,7 @@
                  *  - Deflate (As defined in [Section 3.5/RFC2616])
                  * @version 2.19
                  */
-                csv_string SupportedCompressions = "None,GZIP,Compress,Deflate";
+                %persistent csv_string SupportedCompressions = "None,GZIP,Compress,Deflate";
 
                 /*
                  * NOT IMPLEMENTED
@@ -181,7 +181,7 @@
                  * The value of this parameter represents the HTTP Compression mechanism to be used by the Device when transferring data to the file upload server.
                  * @version 2.19
                  */
-                string Compression {
+                %persistent string Compression {
                     default "None";
                     on action validate call check_is_in "PeriodicFileUpload.Profile.{i}.HTTP.SupportedCompressions";
                 }
@@ -193,14 +193,14 @@
                  *  - PUT (As defined in [Section 9.6/RFC2616])
                  * @version 2.19
                  */
-                csv_string SupportedMethods = "POST,PUT";
+                %persistent csv_string SupportedMethods = "POST,PUT";
 
                 /*
                  * The value MUST be a member of the list reported by the MethodsSupported parameter.
                  * The value of this parameter represents the HTTP method to be used by the Device when transferring data to the file upload server.
                  * @version 2.19
                  */
-                string Method {
+                %persistent string Method {
                     default "POST";
                     on action validate call check_is_in "PeriodicFileUpload.Profile.{i}.HTTP.SupportedMethods";
                 }
@@ -209,14 +209,14 @@
                  * When true, the Device encodes the HTTP Date Header [Section 14.18/RFC2616] in the HTTP client request.
                  * @version 2.19
                  */
-                bool UseDateHeader = true;
+                %persistent bool UseDateHeader = true;
 
                 /*
                  * NOT IMPLEMENTED
                  * When true, the Device retries unsuccessful attempts to transfer the remaining files.
                  * @version 2.19
                  */
-                bool RetryEnable = false;
+                %persistent bool RetryEnable = false;
 
                 /*
                  * NOT IMPLEMENTED
@@ -224,7 +224,7 @@
                  * The device MUST use a random value between RetryMinimumWaitInterval and (RetryMinimumWaitInterval * RetryIntervalMultiplier / 1000) as the first retry wait interval. Other values in the retry pattern MUST be calculated using this value as a starting point.
                  * @version 2.19
                  */
-                uint16 RetryMinimumWaitInterval {
+                %persistent uint16 RetryMinimumWaitInterval {
                     default 5;
                     on action validate call check_range [1, 65535];
                 }
@@ -236,7 +236,7 @@
                  * The device MUST use a random value between RetryMinimumWaitInterval and (RetryMinimumWaitInterval * RetryIntervalMultiplier / 1000) as the first retry wait interval. Other values in the retry pattern MUST be calculated using this value as a starting point.
                  * @version 2.19
                  */
-                uint16 RetryIntervalMultiplier {
+                %persistent uint16 RetryIntervalMultiplier {
                     default 2000;
                     on action validate call check_range [1000, 65535];
                 }
@@ -248,7 +248,7 @@
                  * If PersistAcrossReboot is false, then failed file transfers are not required to be persisted across reboots.
                  * @version 2.19
                  */
-                bool PersistAcrossReboot = false;
+                %persistent bool PersistAcrossReboot = false;
             }
         }
     }

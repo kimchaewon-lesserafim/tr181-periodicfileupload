@@ -61,7 +61,7 @@ extern "C" {
 
 #include <amxc/amxc.h>
 #include <amxp/amxp.h>
-
+#include <libperiodicfileupload.h>
 typedef enum pfu_policy_e {
     pfu_policy_strict = 0
 } pfu_policy_t;
@@ -79,6 +79,10 @@ typedef struct pfu_file_s {
     pfu_policy_t policy;
     amxc_llist_t profiles;
     amxc_llist_it_t lit;
+    periodicfileupload_cb_t preupload_cb;
+    void* preupload_data;
+    periodicfileupload_cb_t postupload_cb;
+    void* postupload_data;
 } pfu_file_t;
 
 typedef enum pfu_profile_status_e {

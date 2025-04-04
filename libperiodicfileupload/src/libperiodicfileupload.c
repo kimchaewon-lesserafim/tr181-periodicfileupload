@@ -56,6 +56,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 #include <amxc/amxc.h>
 #include <amxc/amxc_macros.h>
 #include <amxp/amxp.h>
@@ -143,6 +144,9 @@ static bool pfu_http_response(ftx_request_t* req, void* priv) {
     file = profile->parent;
     when_null(file, exit);
     SAH_TRACEZ_NOTICE(ME, "%s upload ended with code %d: %s", file->file_url, ftx_request_get_error_code(req), ftx_request_get_error_reason(req));
+    if(file->postupload_cb != NULL) {
+        when_failed_trace(file->postupload_cb(file->id, file->postupload_data), exit, ERROR, "Postupload callback failed");
+    }
 exit:
     return true;
 }
@@ -212,6 +216,15 @@ static void pfu_upload_timer_cb(UNUSED amxp_timer_t* timer, void* priv) {
     case pfu_policy_strict:
         get_profile_dm(profile, &ret);
         when_false_trace(profile->status == pfu_profile_status_ok, exit, ERROR, "Profile %s is either disable or unavailable (%d)", profile->name, profile->status);
+        if(file->preupload_cb != NULL) {
+            periodicfileupload_cb_status_t rv;
+
+            rv = file->preupload_cb(file->id, file->preupload_data);
+            if(rv == PFU_CB_DELAY) {
+                break;
+            }
+            when_failed_trace(file->preupload_cb(file->id, file->preupload_data), exit, ERROR, "Preupload callback failed");
+        }
         if(strcmp(GETP_CHAR(&ret, "0.0.Protocol"), "HTTP") == 0) {
             pfu_http_request(file, profile, &ret);
         }
@@ -433,5 +446,58 @@ int periodicfileupload_stop(const char* id) {
     amxc_llist_init(&file->profiles);
     rv = 0;
 exit:
+    return rv;
+}
+
+void periodicfileupload_preupload_cb(const char* id, periodicfileupload_cb_t callback, void* priv) {
+    pfu_file_t* file = NULL;
+
+    when_str_empty_trace(id, exit, ERROR, "id %p cannot be NULL or empty", id);
+    file = get_file_by_id(id);
+    when_null_trace(file, exit, ERROR, "Cannot find on going file for id (%s)", id);
+    file->preupload_cb = callback;
+    file->preupload_data = priv;
+exit:
+    return;
+}
+
+void periodicfileupload_postupload_cb(const char* id, periodicfileupload_cb_t callback, void* priv) {
+    pfu_file_t* file = NULL;
+
+    when_str_empty_trace(id, exit, ERROR, "id %p cannot be NULL or empty", id);
+    file = get_file_by_id(id);
+    when_null_trace(file, exit, ERROR, "Cannot find on going file for id (%s)", id);
+    file->postupload_cb = callback;
+    file->postupload_data = priv;
+exit:
+    return;
+}
+
+periodicfileupload_cb_status_t periodicfileupload_exec_script_cb(const char* id, void* priv) {
+    periodicfileupload_cb_status_t rv = PFU_CB_ERROR;
+    pfu_file_t* file = NULL;
+    const char* script = (const char*) priv;
+    amxc_string_t script_fullpath;
+    char* script_realpath = NULL;
+    amxp_subproc_t* proc = NULL;
+    const char* scripts_directory = NULL;
+
+    amxc_string_init(&script_fullpath, 0);
+    when_str_empty_trace(id, exit, ERROR, "id %p cannot be NULL or empty", id);
+    file = get_file_by_id(id);
+    when_null_trace(file, exit, ERROR, "Cannot find on going file for id (%s)", id);
+    when_str_empty_trace(script, exit, ERROR, "priv cannot be empty");
+    scripts_directory = GET_CHAR(amxo_parser_get_config(_parser, "scripts-directory"), NULL);
+    amxc_string_setf(&script_fullpath, "%s/%s", scripts_directory, script);
+    script_realpath = realpath(amxc_string_get(&script_fullpath, 0), NULL);
+    when_str_empty_trace(script_realpath, exit, ERROR, "Couldn't find realpath for %s (%s)", amxc_string_get(&script_fullpath, 0), strerror(errno));
+    when_false_trace(strncmp(scripts_directory, script_realpath, strlen(scripts_directory)) == 0, exit, ERROR, "Trying to escape script directory: %s", script_realpath);
+    amxp_subproc_new(&proc);
+    amxp_subproc_start_wait(proc, 5000, script_realpath);
+    rv = (amxp_subproc_get_exitstatus(proc) == 0) ? PFU_CB_OK : PFU_CB_ERROR;
+    amxp_subproc_delete(&proc);
+exit:
+    amxc_string_clean(&script_fullpath);
+    free(script_realpath);
     return rv;
 }
