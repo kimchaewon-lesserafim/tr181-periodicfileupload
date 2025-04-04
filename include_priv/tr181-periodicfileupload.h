@@ -67,10 +67,14 @@ extern "C" {
 
 int _main(int reason, amxd_dm_t* dm, amxo_parser_t* parser);
 void _app_start(const char* const sig_name, const amxc_var_t* const data, void* const priv);
-amxd_dm_t* get_periodic_fupload_dm(void);
-amxo_parser_t* get_periodic_fupload_parser(void);
+amxd_dm_t* periodic_fupload_get_dm(void);
+amxo_parser_t* periodic_fupload_get_parser(void);
+amxd_object_t* periodic_fupload_get_root_object(void);
+bool periodic_fupload_enabled(void);
 void _dm_file_added(const char* const sig_name, const amxc_var_t* const data, void* const priv);
-
+void _dm_file_changed(const char* const sig_name, const amxc_var_t* const data, void* const priv);
+amxd_status_t _dm_file_destroyed(amxd_object_t* object, amxd_param_t* param, amxd_action_t reason,
+                                 const amxc_var_t* const args, amxc_var_t* const retval, void* priv);
 #ifdef __cplusplus
 }
 #endif

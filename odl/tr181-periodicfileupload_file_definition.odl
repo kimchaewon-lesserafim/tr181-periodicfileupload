@@ -2,8 +2,9 @@
 
     select PeriodicFileUpload {
 
-        object '${prefix_}File'[] {
+        object '${global_vendor_prefix_}File'[] {
             counted with FileNumberOfEntries;
+            on action destroy call dm_file_destroyed;
 
             bool Enable = false;
 
@@ -12,13 +13,25 @@
             }
 
             string Origin {
-                default "";
+                default "tr181-periodicfileupload";
                 on action validate call check_maximum_length 64;
             }
 
             string InternalPath {
                 default "";
                 on action validate call check_maximum_length 2048;
+            }
+
+            /*
+             * The file upload interval in seconds. Each file upload is tried based on this interval and TimeReference.
+             * File upload intervals MUST begin every UploadInterval seconds.
+             * If UploadInterval is changed while Periodic File Upload is enabled, the first file upload interval begins immediately.
+             * For example, if UploadInterval is 86400 (a day) and if TimeReference is set to UTC midnight on some day (in the past, present, or future) then the Device will upload its file(s) at midnight every 24 hours.
+             * @version 2.19
+             */
+            uint32 UploadInterval {
+                default 86400;
+                on action validate call check_minimum 1;
             }
 
             csv_string ProfileReferences {
@@ -29,16 +42,10 @@
                 on action destroy call destroy_object_ref;
             }
 
-            %read-only string LastUploadStatus {
-                default "Success";
-                on action validate call check_enum
-                    ["Success","Error"];
-            }
-
-            object Policy {
+             object Policy {
                 string Name {
                     default "Strict";
-                    on action validate call check_is_in "PeriodicFileUpload.${prefix_}SupportedPolicies";
+                    on action validate call check_is_in "PeriodicFileUpload.${global_vendor_prefix_}SupportedPolicies";
                 }
 
                 bool Retry = false;
@@ -49,5 +56,7 @@
 
 %populate {
     on event "dm:instance-added" call dm_file_added
-        filter 'path matches "^PeriodicFileUpload\.${prefix_}File\.$"';
+        filter 'path matches "^PeriodicFileUpload\.${global_vendor_prefix_}File\.$"';
+    on event "dm:object-changed" call dm_file_changed
+        filter 'path matches "^PeriodicFileUpload\.${global_vendor_prefix_}File\.[0-9]+\.$"';
 }

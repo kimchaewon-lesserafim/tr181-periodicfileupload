@@ -58,25 +58,40 @@
 #include <amxd/amxd_dm.h>
 #include <amxb/amxb.h>
 #include <amxo/amxo.h>
+#include "libperiodicfileupload.h"
 #include "tr181-periodicfileupload.h"
 
 #define ME "periodic-upload"
 
 static amxd_dm_t* _app_dm;
 static amxo_parser_t* _app_parser;
+static amxd_object_t* _root_object;
 
-amxd_dm_t* get_periodic_fupload_dm(void) {
+amxd_dm_t* periodic_fupload_get_dm(void) {
     return _app_dm;
 }
 
-amxo_parser_t* get_periodic_fupload_parser(void) {
+amxo_parser_t* periodic_fupload_get_parser(void) {
     return _app_parser;
+}
+
+amxd_object_t* periodic_fupload_get_root_object(void) {
+    return _root_object;
+}
+
+bool periodic_fupload_enabled(void) {
+    bool enabled = false;
+
+    when_null(_app_dm, exit);
+    when_null(_root_object, exit);
+    enabled = amxd_object_get_bool(_root_object, "Enable", NULL);
+exit:
+    return enabled;
 }
 
 void _app_start(UNUSED const char* const sig_name,
                 UNUSED const amxc_var_t* const data,
                 UNUSED void* const priv) {
-
 }
 
 int _main(int reason, amxd_dm_t* dm, amxo_parser_t* parser) {
@@ -84,12 +99,15 @@ int _main(int reason, amxd_dm_t* dm, amxo_parser_t* parser) {
 
     switch(reason) {
     case AMXO_START:
-        SAH_TRACEZ_ERROR(ME, "entrypoint - start");
+        SAH_TRACEZ_INFO(ME, "entrypoint - start");
         _app_dm = dm;
         _app_parser = parser;
+        _root_object = amxd_dm_get_object(_app_dm, "PeriodicFileUpload");
+        periodicfileupload_init(parser);
         break;
     case AMXO_STOP:
-        SAH_TRACEZ_ERROR(ME, "entrypoint - stop");
+        SAH_TRACEZ_INFO(ME, "entrypoint - stop");
+        periodicfileupload_deinit();
         _app_dm = NULL;
         _app_parser = NULL;
         break;

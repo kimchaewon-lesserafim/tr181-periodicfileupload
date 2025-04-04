@@ -1,10 +1,9 @@
 #include "mod_sahtrace.odl";
 #include "mod_apparmor.odl";
-#include "global_axmb_timeouts.odl";
+#include "global_variables.odl";
 
 %config {
     name = "tr181-periodicfileupload";
-    prefix_ = "X_PRPL-COM_";
     storage-type = "odl";
     storage-path = "${rw_data_path}/${name}";
 
