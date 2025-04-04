@@ -22,7 +22,7 @@
          */
         %read-only csv_string SupportedProtocols = "HTTP,HTTPS";
 
-        csv_string '${prefix_}SupportedPolicies' = "Strict";
+        csv_string '${global_vendor_prefix_}SupportedPolicies' = "Strict";
 
         /*
          * This object contains parameters relating to configuration for periodic uploading of log files, process crashdumps and kernel oopses to a designated File Server.
@@ -81,18 +81,6 @@
             }
 
             /*
-             * The file upload interval in seconds. Each file upload is tried based on this interval and TimeReference.
-             * File upload intervals MUST begin every UploadInterval seconds.
-             * If UploadInterval is changed while Periodic File Upload is enabled, the first file upload interval begins immediately.
-             * For example, if UploadInterval is 86400 (a day) and if TimeReference is set to UTC midnight on some day (in the past, present, or future) then the Device will upload its file(s) at midnight every 24 hours.
-             * @version 2.19
-             */
-            uint32 UploadInterval {
-                default 86400;
-                on action validate call check_minimum 1;
-            }
-
-            /*
              * An absolute time reference in UTC to determine when the file will be transmitted. Each file upload interval MUST complete at this reference time plus or minus an integer multiple of UploadInterval, unless unable to due to higher prioritized operations.
              * TimeReference is used only to set the “phase” of the file upload intervals. The actual value of TimeReference can be arbitrarily far into the past or future.
              * If TimeReference is changed while periodic file upload is enabled, the first file upload interval begins immediately.
@@ -102,7 +90,7 @@
              * Note that, if TimeReference is set to a time other than the Unknown Time, the first file upload interval (which has to begin immediately) will almost certainly be shorter than UploadInterval). This is why TimeReference is defined in terms of when file upload intervals complete rather than start.
              * @version 2.19
              */
-            datetime TimeReference;
+            datetime TimeReference = "1970-01-01T00:00:00Z";
 
             /*
              * This object defines the HTTP/HTTPS transport properties for a periodic file upload profile. This object is used when the Protocol parameter has a value of HTTP.
@@ -142,6 +130,42 @@
                 }
 
                 /*
+                 * CACert
+                 * @version 2.19
+                 */
+                %protected string CACert {
+                    default "";
+                    on action validate call check_maximum_length 256;
+                }
+
+                /*
+                 * CAPath
+                 * @version 2.19
+                 */
+                %protected string CAPath {
+                    default "";
+                    on action validate call check_maximum_length 1024;
+                }
+
+                /*
+                 * ClientCert
+                 * @version 2.19
+                 */
+                %protected string ClientCert {
+                    default "";
+                    on action validate call check_maximum_length 1024;
+                }
+
+                /*
+                 * PrivateKey
+                 * @version 2.19
+                 */
+                %protected string PrivateKey {
+                    default "";
+                    on action validate call check_maximum_length 1024;
+                }
+
+                /*
                  * Comma-separated list of strings. Indicates the HTTP Compression mechanism(s) supported by this Device for the purposes of transferring the data.
                  * Each list item is an enumeration of:
                  *  - GZIP (As defined in [Section 3.5/RFC2616])
@@ -152,6 +176,7 @@
                 csv_string SupportedCompressions = "None,GZIP,Compress,Deflate";
 
                 /*
+                 * NOT IMPLEMENTED
                  * The value MUST be a member of the list reported by the CompressionsSupported parameter, or else be None.
                  * The value of this parameter represents the HTTP Compression mechanism to be used by the Device when transferring data to the file upload server.
                  * @version 2.19
@@ -187,12 +212,14 @@
                 bool UseDateHeader = true;
 
                 /*
+                 * NOT IMPLEMENTED
                  * When true, the Device retries unsuccessful attempts to transfer the remaining files.
                  * @version 2.19
                  */
                 bool RetryEnable = false;
 
                 /*
+                 * NOT IMPLEMENTED
                  * Configures the data transfer retry wait interval, in seconds, as specified in [Annex A.1.2.1/TR-369]. !!!TODO: Check this ref and decide what to do with text here!!!
                  * The device MUST use a random value between RetryMinimumWaitInterval and (RetryMinimumWaitInterval * RetryIntervalMultiplier / 1000) as the first retry wait interval. Other values in the retry pattern MUST be calculated using this value as a starting point.
                  * @version 2.19
@@ -203,6 +230,7 @@
                 }
 
                 /*
+                 * NOT IMPLEMENTED
                  * Configures the retry interval multiplier as specified in [Annex A.1.2.1/TR-369]. !!!TODO: Check this ref and decide what to do with text here!!!
                  * This value is expressed in units of 0.001. Hence the values of the multiplier range between 1.000 and 65.535.
                  * The device MUST use a random value between RetryMinimumWaitInterval and (RetryMinimumWaitInterval * RetryIntervalMultiplier / 1000) as the first retry wait interval. Other values in the retry pattern MUST be calculated using this value as a starting point.
@@ -214,6 +242,7 @@
                 }
 
                 /*
+                 * NOT IMPLEMENTED
                  * Determines whether or not file transfers that have failed are required to be persisted across reboots.
                  * If PersistAcrossReboot is true, then failed file transfers MUST be persisted across reboots.
                  * If PersistAcrossReboot is false, then failed file transfers are not required to be persisted across reboots.
