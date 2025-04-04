@@ -62,13 +62,164 @@ extern "C" {
 #include <amxc/amxc.h>
 #include <amxo/amxo_types.h>
 
+/**
+ * @file
+ * @brief
+ * Libperiodicfileupload API header file
+ */
+
+/**
+ * @mainpage
+ * Libperiodicfileupload is a library providing an API to register files that will be periodically uploaded to some remote server.
+ *
+ */
+
+/**
+ * @brief
+ * Initialize the periodic file upload context.
+ *
+ * Initializes memory to store and manage periodic file upload requests.
+ * This function allocates memory from the stack.
+ * Once the periodic file upload context is initialized, subsequent calls to this function will succeed.
+ *
+ * @note
+ * @ref periodicfileupload_deinit to cleanup the memory
+ *
+ * @param parser The parser provided by amxrt. This will be used to register callback on file descriptor used by libfiletransfer.
+ *
+ * @return
+ * -1 if an error occured. 0 on success
+ */
 int periodicfileupload_init(amxo_parser_t* parser);
+
+/**
+ * @brief
+ * Deinitialize the periodic file upload context.
+ *
+ * Deinitialize the periodic file upload context and deallocate memory.
+ *
+ * @note
+ * If files are being periodically uploaded this can be called without calling @ref periodicfileupload_unregister_file
+ */
 void periodicfileupload_deinit(void);
+
+/**
+ * @brief
+ * Allocate and register a new file.
+ *
+ * Allocate and register to the periodic file upload context a new file.
+ * This function allocates memory from the heap.
+ *
+ * @note
+ * The periodic file upload context must have been initialized with @ref periodicfileupload_init
+ * use @ref periodicfileupload_deregister_file to free the memory.
+ *
+ * @param id a string containing a unique id for the registered file.
+ * @param internal_path a string containing the filesystem path of the file that will be uploaded.
+ * @param profile_path a csv_string containing tr181 paths to profiles to which the file will be periodically uploaded to.
+ *
+ * @return
+ * -1 if an error occurred. 0 on success
+ */
 int periodicfileupload_register_file(const char* id, const char* internal_path, const char* profile_path);
+
+/**
+ * @brief
+ * Set policy to a registered file.
+ *
+ * The policy will be used while uploading the file.
+ *
+ * @note
+ * Default policy is Strict.
+ * The ID must have been successfuly registered with @ref periodicfileupload_register_file
+ * The periodic file upload context must have been initialized with @ref periodicfileupload_init
+ *
+ * @param id a string containing a unique id for the registered file.
+ * @param policy a string containing the policy to use. It can be one of:
+ *  - Strict (The file will be uploaded precisely each interval)
+ *
+ * @return
+ * -1 if an error occurred. 0 on success
+ */
 int periodicfileupload_set_policy(const char* id, const char* policy);
+
+/**
+ * @brief
+ * Set interval to a registered file.
+ *
+ * The interval will be used to calculate how frequently the file will be uploaded.
+ *
+ * @note
+ * Default interval is 86400 (a day)
+ * The interval will be used with the PeriodicFileUpload.Profile.{i}.TimeReference parameter
+ * from the referenced profile in @ref periodicfileupload_register_file
+ * Depending on the selected policy in @ref periodicfileupload_set_policy the file MAY not be uploaded
+ * precisely each interval.
+ * The ID must have been successfuly registered with @ref periodicfileupload_register_file
+ * The periodic file upload context must have been initialized with @ref periodicfileupload_init
+ *
+ * @param id a string containing a unique id for the registered file.
+ * @param interval a value in seconds that will be used to determine the periodicity.
+ *
+ * @return
+ * -1 if an error occurred. 0 on success
+ */
 int periodicfileupload_set_interval(const char* id, uint32_t interval);
+
+/**
+ * @brief
+ * Start to periodically upload the file.
+ *
+ * Start the timer to periodically upload the file.
+ *
+ * @note
+ * If no profiles are valid the call will fail.
+ * The file doesn't have to exist at the start.
+ * The first iteration MAY start earlier than the interval value based on the Profile TimeReference parameter.
+ * Profiles parameter will be fetched after each interval. However if the TimeReference is changed,
+ * the file needs to be restarted with @ref periodicfileupload_stop and @ref periodicfileupload_start for that the value change be effective.
+ * The ID must have been successfully registered with @ref periodicfileupload_register_file
+ * The periodic file upload context must have been initialized with @ref periodicfileupload_init
+ *
+ * @param id a string containing a unique id for the registered file.
+ *
+ * @return
+ * -1 if an error occurred. 0 on success
+ */
 int periodicfileupload_start(const char* id);
+
+/**
+ * @brief
+ * Stop the periodically uploaded file.access
+ *
+ * Stop the timer of the periodically uploaded file.
+ *
+ * @note
+ * The File must have been started successfully with @ref periodicfileupload_start
+ * The ID must have been successfully registered with @ref periodicfileupload_register_file
+ * The periodic file upload context must have been initialized with @ref periodicfileupload_init
+ *
+ * @param id a string containing a unique id for the registered file.
+ *
+ * @return
+ * -1 if an error occurred. 0 on success
+ */
 int periodicfileupload_stop(const char* id);
+
+/**
+ * @brief
+ * Deregister and deallocate the memory of the file.
+ *
+ * Deallocate and deregister a file to the periodic upload context.
+ *
+ * @note
+ * If ID is NULL or doesn't exist in the context this function will do nothing
+ * If the file hasn't been stopped using @ref periodicfileupload_stop it will be stopped upon this call.
+ * The ID must have been successfully registered with @ref periodicfileupload_register_file
+ * The periodic file upload context must have been initialized with @ref periodicfileupload_init
+ *
+ * @param id a string containing a unique id for the registered file.
+ */
 void periodicfileupload_deregister_file(const char* id);
 
 
