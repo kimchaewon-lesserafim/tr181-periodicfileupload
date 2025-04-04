@@ -1,0 +1,3 @@
+%config {
+    %global "proxy-object.'Device.${global_vendor_prefix_}PeriodicFileUpload.'" = "PeriodicFileUpload.";
+}

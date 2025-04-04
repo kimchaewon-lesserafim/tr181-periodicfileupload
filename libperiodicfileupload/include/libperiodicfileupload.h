@@ -222,6 +222,93 @@ int periodicfileupload_stop(const char* id);
  */
 void periodicfileupload_deregister_file(const char* id);
 
+/**
+ * @brief
+ * Enumeration of the return value for @ref periodicfileupload_cb_t
+ *
+ * Enumerate the return status of the callback to have more control about the flow of execution.
+ *
+ * @note
+ * PFU_CB_ERROR: Indicates an error happened during the callback. If used as status for preupload callback, the upload will not be performed.
+ * PFU_CB_OK: Indicates no error happened during the callback. If used as status for preupload callback, the upload will be performed afterward.
+ * PFU_CB_DELAY: Indicates the upload needs to be delayed. Subsequent call to @ref periodicfileupload_perform_delayed_upload (not implemented yet) to resume download.
+ */
+typedef enum periodicfileupload_cb_status_e {
+    PFU_CB_ERROR = -1,
+    PFU_CB_OK,
+    PFU_CB_DELAY,
+} periodicfileupload_cb_status_t;
+
+
+typedef periodicfileupload_cb_status_t (* periodicfileupload_cb_t)(const char* id, void* priv);
+
+/**
+ * @brief
+ * Set a preupload callback to a registered file.
+ *
+ * The callback will be called before the file is uploaded.
+ *
+ * @note
+ * The ID must have been successfuly registered with @ref periodicfileupload_register_file
+ * The periodic file upload context must have been initialized with @ref periodicfileupload_init
+ *
+ * @param id a string containing a unique id for the registered file.
+ * @param callback a function that will be called before the upload. Use NULL to remove the callback.
+ * @param priv a pointer to a data that will be passed to the callback as parameter.
+ *
+ */
+void periodicfileupload_preupload_cb(const char* id, periodicfileupload_cb_t callback, void* priv);
+
+/**
+ * @brief
+ * Set a postupload callback to a registered file.
+ *
+ * The callback will be called after the file is uploaded.
+ *
+ * @note
+ * The ID must have been successfuly registered with @ref periodicfileupload_register_file
+ * The periodic file upload context must have been initialized with @ref periodicfileupload_init
+ *
+ * @param id a string containing a unique id for the registered file.
+ * @param callback a function that will be called after the upload. Use NULL to remove the callback.
+ * @param priv a pointer to a data that will be passed to the callback as parameter.
+ *
+ */
+void periodicfileupload_postupload_cb(const char* id, periodicfileupload_cb_t callback, void* priv);
+
+/**
+ * @brief
+ * Callback that can be used to execute a script.
+ *
+ * The function is here as an helper function to execute a script.
+ * It can be used as the callback parameter of @ref periodicfileupload_preupload_cb or @ref periodicfileupload_postupload_cb
+ *
+ * @note
+ * This function will execute the script in a blocking manner. Expect this behaviour to change in future implementation
+ *
+ * @param id a string containing a unique id for the registered file.
+ * @param priv a pointer to the data previously passed as an argument while registering the callback.
+ *
+ * @return
+ * PFU_CB_OK if the script execution went well, otherwise PFU_CB_ERROR.
+ */
+periodicfileupload_cb_status_t periodicfileupload_exec_script_cb(const char* id, void* priv);
+
+/**
+ * @brief
+ * Resume the upload of a delayed file.
+ *
+ * Resumes the upload of a file. That is been stopped when a preupload callback returned @ref PFU_CB_DELAY
+ *
+ * @note
+ * This function isn't implemented and is here as placeholder
+ *
+ * @param id a string containing a unique id for the registered file.
+ *
+ * @return
+ * -1 if an error occured, 0 otherwise.
+ */
+int periodicfileupload_perform_delayed_upload(const char* id);
 
 #ifdef __cplusplus
 }

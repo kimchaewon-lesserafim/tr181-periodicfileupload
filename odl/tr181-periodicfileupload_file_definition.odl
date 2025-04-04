@@ -1,15 +1,15 @@
 %define {
 
-    select PeriodicFileUpload {
+    select 'PeriodicFileUpload' {
 
-        object '${global_vendor_prefix_}File'[] {
+        %persistent object File[] {
             counted with FileNumberOfEntries;
             on action destroy call dm_file_destroyed;
 
             /*
              * Enable the upload of the file
              */
-            bool Enable = false;
+            %persistent bool Enable = false;
 
             /*
              * [Alias] A non-volatile unique key used to reference this instance. Alias provides a mechanism for a Controller to label this instance for future reference.
@@ -21,14 +21,14 @@
              * If the value isn’t assigned by the Controller on creation, the Agent MUST choose an initial value that doesn’t conflict with any existing entries.
              * This is a non-functional key and its value MUST NOT change once it’s been assigned by the Controller or set internally by the Agent.
              */
-            %write-once %unique %key string Alias {
+            %persistent %write-once %unique %key string Alias {
                 on action validate call check_maximum_length 64;
             }
 
             /*
              * Determines whom created this file.
              */
-            string Origin {
+            %persistent string Origin {
                 default "tr181-periodicfileupload";
                 on action validate call check_maximum_length 64;
             }
@@ -37,7 +37,7 @@
              * Path of the file that will be periodically uploaded on the filesystem.
              * The file only need to exist at the moment of the upload.
              */
-            string InternalPath {
+            %persistent string InternalPath {
                 default "";
                 on action validate call check_maximum_length 2048;
             }
@@ -49,7 +49,7 @@
              * For example, if UploadInterval is 86400 (a day) and if TimeReference is set to UTC midnight on some day (in the past, present, or future) then the Device will upload its file(s) at midnight every 24 hours.
              * @version 2.19
              */
-            uint32 UploadInterval {
+            %persistent uint32 UploadInterval {
                 default 86400;
                 on action validate call check_minimum 1;
             }
@@ -59,7 +59,7 @@
              *  - Device.PeriodicFileUpload.Profile.1
              *  - Device.PeriodicFileUpload.Profile.1,Device.PeriodicFileUpload.Profile.2
              */
-            csv_string ProfileReferences {
+            %persistent csv_string ProfileReferences {
                 on action validate call check_maximum_length 256;
                 on action validate call csv_values_matches_regexp "^(Device\.)?PeriodicFileUpload\.Profile\.([^\.]*|\[.*\])+\.?$";
                 on action validate call check_is_object_ref  { "'Device.PeriodicFileUpload.'" = "PeriodicFileUpload." };
@@ -67,22 +67,32 @@
                 on action destroy call destroy_object_ref;
             }
 
-            object Policy {
+            %persistent string PreScript {
+                default "";
+                on action validate call check_maximum_length 1024;
+            }
+
+            %persistent string PostScript {
+                default "";
+                on action validate call check_maximum_length 1024;
+            }
+
+            %persistent object Policy {
                 	
                 /*
                  * The value MUST be a member of the list reported by the SupportedPolicies parameter.
                  * The value of this parameter represents the policy to be used by the Device when transferring data to the file upload server.
                  */
-                string Name {
+                %persistent string Name {
                     default "Strict";
-                    on action validate call check_is_in "PeriodicFileUpload.${global_vendor_prefix_}SupportedPolicies";
+                    on action validate call check_is_in "PeriodicFileUpload.SupportedPolicies";
                 }
 
                 /*
                  * (UNIMPLEMENTED)
                  * Determines whether the retry policy defined by the Profile should be applied to this file.
                  */
-                bool Retry = false;
+                %persistent bool Retry = false;
             }
         }
     }
@@ -90,7 +100,7 @@
 
 %populate {
     on event "dm:instance-added" call dm_file_added
-        filter 'path matches "^PeriodicFileUpload\.${global_vendor_prefix_}File\.$"';
+        filter 'path matches "^PeriodicFileUpload\.File\.$"';
     on event "dm:object-changed" call dm_file_changed
-        filter 'path matches "^PeriodicFileUpload\.${global_vendor_prefix_}File\.[0-9]+\.$"';
+        filter 'path matches "^PeriodicFileUpload\.File\.[0-9]+\.$"';
 }
