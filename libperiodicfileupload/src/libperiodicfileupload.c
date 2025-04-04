@@ -187,6 +187,7 @@ static void pfu_http_request(pfu_file_t* file, pfu_profile_t* profile, amxc_var_
     ftx_request_set_target_file(req, file->file_url);
     ftx_request_set_data(req, profile);
     when_failed_trace(ftx_request_send(req), error, ERROR, "Failed to send the request");
+    amxc_string_clean(&url);
     return;
 error:
     amxc_string_clean(&url);
@@ -284,6 +285,7 @@ void periodicfileupload_deinit(void) {
         amxc_llist_delete(&_files, delete_file_from_it);
         _bus = NULL;
         _parser = NULL;
+        ftx_clean();
     }
 }
 
@@ -366,6 +368,7 @@ int periodicfileupload_set_interval(const char* id, uint32_t interval) {
     file = get_file_by_id(id);
     when_null_trace(file, exit, ERROR, "Cannot find ID (%s). Has it been registered already?", id);
     file->interval = interval;
+    rv = 0;
 exit:
     return rv;
 }
@@ -374,6 +377,7 @@ int periodicfileupload_start(const char* id) {
     int rv = -1;
     pfu_file_t* file = NULL;
     amxc_var_t profiles;
+    uint32_t started = 0;
 
     amxc_var_init(&profiles);
     when_str_empty_trace(id, exit, ERROR, "id argument (%p) cannot be null or empty", id);
@@ -390,7 +394,7 @@ int periodicfileupload_start(const char* id) {
         amxc_var_t ret;
 
         amxc_var_init(&ret);
-        profile = malloc(sizeof(*profile));
+        profile = calloc(1, sizeof(*profile));
         when_null_trace(profile, clean_profile, ERROR, "Couldn't allocate memory for new profile (%s)", GETI_CHAR(&profiles, i));
         amxc_llist_it_init(&profile->lit);
         amxc_llist_append(&file->profiles, &profile->lit);
@@ -406,8 +410,14 @@ int periodicfileupload_start(const char* id) {
         time_to_next_interval = (now.sec - time_reference->sec) % file->interval;
         time_to_next_interval = (time_to_next_interval < 0) ? (time_to_next_interval * -1) : (file->interval - time_to_next_interval) % file->interval;
         amxp_timer_start(profile->upload_timer, time_to_next_interval * 1000);
+        ++started;
 clean_profile:
         amxc_var_clean(&ret);
+    }
+    if(started == 0) {
+        amxc_llist_clean(&file->profiles, delete_profile_from_it);
+        SAH_TRACEZ_ERROR(ME, "None of the profiles are valid");
+        goto exit;
     }
     rv = 0;
 exit:
@@ -422,6 +432,7 @@ int periodicfileupload_stop(const char* id) {
     when_str_empty_trace(id, exit, ERROR, "id %p cannot be NULL or empty", id);
     file = get_file_by_id(id);
     when_null_trace(file, exit, ERROR, "Cannot find on going file for id (%s)", id);
+    when_false_trace(amxc_llist_size(&file->profiles), exit, ERROR, "Cannot stop this file. The file probably wasn't started");
     amxc_llist_clean(&file->profiles, delete_profile_from_it);
     amxc_llist_init(&file->profiles);
     rv = 0;

@@ -56,7 +56,7 @@
              * This is a non-functional key and its value MUST NOT change once it’s been assigned by the Controller or set internally by the Agent.
              * @version 2.19
              */
-             %write-once %unique %key string Alias {
+             %unique %key string Alias {
                 on action validate call check_maximum_length 64;
              }
 
