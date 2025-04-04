@@ -1,0 +1,120 @@
+name: tr181-periodicfileupload
+
+short_description: "periodic uploaded file manager"
+long_description: ""
+
+type: plugin
+category: amx
+
+urls:
+  opensource: "https://gitlab.com/prpl-foundation/components/core/plugins/tr181-periodicfileupload"
+
+licenses:
+  - name: "BSD-2-Clause-Patent"
+    holder: "SoftAtHome"
+
+configs:
+  CONFIG_SAH_AMX_TR181_PERIODICFILEUPLOAD:
+    super: True
+    default: y
+    type: bool
+    description: "Build a tr181 compatible periodic uploaded file manager"
+  CONFIG_SAH_AMX_TR181_PERIODICFILEUPLOAD_ORDER:
+    depends: CONFIG_SAH_AMX_TR181_PERIODICFILEUPLOAD
+    default: 99
+    type: int
+    description: "Start up order for the tr181 uploaded file manager"
+  CONFIG_SAH_AMX_TR181_PERIODICFILEUPLOAD_RUN_AS_USER:
+    depends: CONFIG_SAH_AMX_TR181_PERIODICFILEUPLOAD
+    default: "tr181-app"
+    type: string
+    description: "User will be used for the tr181-periodicfileupload plugin"
+  CONFIG_SAH_AMX_TR181_PERIODICFILEUPLOAD_RUN_AS_GROUP:
+    depends: CONFIG_SAH_AMX_TR181_PERIODICFILEUPLOAD
+    default: "tr181_app"
+    type: string
+    description: "Group will be used for the tr181-periodicfileupload plugin"
+
+makefiles:
+  compile:
+    - directory: "libperiodicfileupload"
+    - directory: "src"
+    - directory: "odl"
+  clean:
+    - directory: "src"
+    - directory: "odl"
+    - directory: "libperiodicfileupload"
+    - directory: "test"
+  test:
+    - directory: "test"
+      target: "run"
+    - directory: "test"
+      target: "coverage"
+
+artifacts:
+  - source: "output/$(MACHINE)/libperiodicfileupload.so"
+    destination: "/usr/lib/libperiodicfileupload.so"
+    permissions: "0755"
+    version: False
+  - source: "output/$(MACHINE)/$(COMPONENT).so"
+    destination: "/usr/lib/amx/$(COMPONENT)/$(COMPONENT).so"
+    permissions: "0755"
+    version: False
+  - source: "libperiodicfileupload/include/*.h"
+    destination: "$(INCLUDEDIR)/libperiodicfileupload/"
+    permissions: "0644"
+  - source: "odl/$(COMPONENT).odl"
+    destination: "/etc/amx/$(COMPONENT)/$(COMPONENT).odl"
+    permissions: "0644"
+  - source: "odl/$(COMPONENT)_definition.odl"
+    destination: "/etc/amx/$(COMPONENT)/$(COMPONENT)_definition.odl"
+    permissions: "0644"
+  - source: "odl/$(COMPONENT)_file_definition.odl"
+    destination: "/etc/amx/$(COMPONENT)/$(COMPONENT)_file_definition.odl"
+    permissions: "0644"
+  - source: "$(BINDIR)/amxrt"
+    destination: "$(BINDIR)/$(COMPONENT)"
+    symbolic: "True"
+  - source: "scripts/$(COMPONENT).sh"
+    destination: "$(INITDIR)/$(COMPONENT)"
+    permissions: "0755"
+    debug:
+      order: $(CONFIG_SAH_AMX_TR181_PERIODICFILEUPLOAD_ORDER)
+    init:
+      start: $(CONFIG_SAH_AMX_TR181_PERIODICFILEUPLOAD_ORDER)
+      stop: $(CONFIG_SAH_AMX_TR181_PERIODICFILEUPLOAD_ORDER)
+
+dependencies:
+  compile:
+    - name: "libamxb"
+      min: "*"
+    - name: "libamxc"
+      min: "*"
+    - name: "libamxd"
+      min: "*"
+    - name: "libamxo"
+      min: "*"
+    - name: "libamxp"
+      min: "*"
+    - name: "libamxm"
+      min: "*"
+    - name: "libsahtrace"
+      min: "*"
+    - name: "libfiletransfer"
+      min: "*"
+
+  runtime:
+    - name: "libamxb"
+    - name: "libamxc"
+    - name: "libamxd"
+    - name: "libamxo"
+    - name: "libamxp"
+    - name: "libamxm"
+    - name: "libsahtrace"
+    - name: "libfiletransfer"
+    - name: "libperiodicfileupload"
+
+doc:
+  parser: "amx"
+  odl:
+    - "odl/$(COMPONENT).odl"
