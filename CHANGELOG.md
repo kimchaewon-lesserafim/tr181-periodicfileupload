@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release v0.3.0 - 2025-04-11(17:45:11 +0000)
+
+### New
+
+- - [PeriodicFileUpload] Blocking issues for prpl 4.0 delivery
+
 ## Release v0.2.0 - 2025-03-28(16:39:38 +0000)
 
 ### New
