@@ -1,12 +1,12 @@
 %populate {
-    object 'PeriodicFileUpload' {
+    object 'FileTransfer' {
         object File {
             instance add () {
                 parameter Enable = 1;
                 parameter InternalPath = "/tmp/oops.tar";
                 parameter PreScript = "pre_oops.sh";
                 parameter PostScript = "post_oops.sh";
-                parameter ProfileReferences = "PeriodicFileUpload.Profile.1";
+                parameter ProfileReferences = "FileTransfer.Profile.1";
                 parameter UploadInterval = 20;
                 object Policy {
                     parameter Name = "Strict";

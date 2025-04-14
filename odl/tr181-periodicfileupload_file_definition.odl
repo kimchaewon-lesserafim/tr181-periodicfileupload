@@ -1,6 +1,6 @@
 %define {
 
-    select 'PeriodicFileUpload' {
+    select 'FileTransfer' {
 
         %persistent object File[] {
             counted with FileNumberOfEntries;
@@ -56,13 +56,13 @@
 
             /*
              * The value MUST be one or multiple Path Name of a table row. The Profile associated with the File entry. Example:
-             *  - Device.PeriodicFileUpload.Profile.1
-             *  - Device.PeriodicFileUpload.Profile.1,Device.PeriodicFileUpload.Profile.2
+             *  - Device.FileTransfer.Profile.1
+             *  - Device.FileTransfer.Profile.1,Device.FileTransfer.Profile.2
              */
             %persistent csv_string ProfileReferences {
                 on action validate call check_maximum_length 256;
-                on action validate call csv_values_matches_regexp "^(Device\.)?PeriodicFileUpload\.Profile\.([^\.]*|\[.*\])+\.?$";
-                on action validate call check_is_object_ref  { "'Device.PeriodicFileUpload.'" = "PeriodicFileUpload." };
+                on action validate call csv_values_matches_regexp "^(Device\.)?FileTransfer\.Profile\.([^\.]*|\[.*\])+\.?$";
+                on action validate call check_is_object_ref  { "'Device.FileTransfer.'" = "FileTransfer." };
                 on action write call set_object_ref;
                 on action destroy call destroy_object_ref;
             }
@@ -85,7 +85,7 @@
                  */
                 %persistent string Name {
                     default "Strict";
-                    on action validate call check_is_in "PeriodicFileUpload.SupportedPolicies";
+                    on action validate call check_is_in "FileTransfer.SupportedPolicies";
                 }
 
                 /*
@@ -100,7 +100,7 @@
 
 %populate {
     on event "dm:instance-added" call dm_file_added
-        filter 'path matches "^PeriodicFileUpload\.File\.$"';
+        filter 'path matches "^FileTransfer\.File\.$"';
     on event "dm:object-changed" call dm_file_changed
-        filter 'path matches "^PeriodicFileUpload\.File\.[0-9]+\.$"';
+        filter 'path matches "^FileTransfer\.File\.[0-9]+\.$"';
 }

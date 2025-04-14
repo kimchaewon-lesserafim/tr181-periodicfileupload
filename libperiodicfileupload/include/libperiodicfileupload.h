@@ -151,7 +151,7 @@ int periodicfileupload_set_policy(const char* id, const char* policy);
  *
  * @note
  * Default interval is 86400 (a day)
- * The interval will be used with the PeriodicFileUpload.Profile.{i}.TimeReference parameter
+ * The interval will be used with the FileTransfer.Profile.{i}.TimeReference parameter
  * from the referenced profile in @ref periodicfileupload_register_file
  * Depending on the selected policy in @ref periodicfileupload_set_policy the file MAY not be uploaded
  * precisely each interval.

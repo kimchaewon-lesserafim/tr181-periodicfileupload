@@ -3,7 +3,7 @@
 . /usr/lib/amx/scripts/amx_init_functions.sh
 
 name="tr181-periodicfileupload"
-datamodel_root="PeriodicFileUpload"
+datamodel_root="FileTransfer"
 
 case $1 in
     boot)
@@ -24,7 +24,7 @@ case $1 in
         ;;
     debuginfo)
         process_debug_info ${datamodel_root}
-        process_debug_info "PeriodicFileUpload"
+        process_debug_info "FileTransfer"
         ;;
     *)
         echo "Usage : $0 [start|boot|stop|shutdown|debuginfo|restart]"

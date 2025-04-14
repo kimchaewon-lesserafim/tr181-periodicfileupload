@@ -1,5 +1,5 @@
 %populate {
-    object 'PeriodicFileUpload' {
+    object 'FileTransfer' {
         parameter Enable = 1;
     }
 }

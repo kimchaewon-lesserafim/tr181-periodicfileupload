@@ -76,7 +76,7 @@ static amxc_llist_t* _files = NULL;
 static amxo_parser_t* _parser = NULL;
 
 static inline amxb_bus_ctx_t* get_periodicfileupload_bus(void) {
-    return amxb_be_who_has("PeriodicFileUpload.");
+    return amxb_be_who_has("FileTransfer.");
 }
 
 static void fd_monitored_cb(int fd, UNUSED void* priv) {
@@ -279,7 +279,7 @@ int periodicfileupload_init(amxo_parser_t* parser) {
     when_true_status(_files != NULL, exit, rv = 0);
     when_null_trace(parser, exit, ERROR, "parser argument cannot be NULL");
     _parser = parser;
-    when_null_trace(get_periodicfileupload_bus(), exit, ERROR, "Couldn't find bus for PeriodicFileUpload. (is tr181-periodicfileupload running?)");
+    when_null_trace(get_periodicfileupload_bus(), exit, ERROR, "Couldn't find bus for FileTransfer. (is tr181-periodicfileupload running?)");
     when_not_null(_files, exit);
     amxc_llist_new(&_files);
     when_null_trace(_files, exit, ERROR, "Couldn't allocate memory for list");
@@ -302,7 +302,7 @@ int periodicfileupload_register_file(const char* id, const char* internal_path, 
     int rv = -1;
     pfu_file_t* file = NULL;
 
-    when_null_trace(get_periodicfileupload_bus(), exit, ERROR, "Couldn't register file. (PeriodicFileUpload plugin started?)");
+    when_null_trace(get_periodicfileupload_bus(), exit, ERROR, "Couldn't register file. (FileTransfer plugin started?)");
     when_str_empty_trace(id, exit, ERROR, "id (%p) cannot be null or empty", id);
     when_str_empty_trace(internal_path, exit, ERROR, "internal_path (%p) cannot be null or empty", internal_path);
     when_str_empty_trace(profile_path, exit, ERROR, "profile_path (%p) cannot be null or empty", profile_path);

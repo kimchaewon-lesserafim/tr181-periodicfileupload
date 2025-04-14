@@ -1,5 +1,5 @@
 %populate {
-    object 'PeriodicFileUpload' {
+    object 'FileTransfer' {
         object Profile {
             instance add () {
                 parameter Enable = 0;

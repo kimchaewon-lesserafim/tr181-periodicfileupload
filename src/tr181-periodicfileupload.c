@@ -102,7 +102,7 @@ int _main(int reason, amxd_dm_t* dm, amxo_parser_t* parser) {
         SAH_TRACEZ_INFO(ME, "entrypoint - start");
         _app_dm = dm;
         _app_parser = parser;
-        _root_object = amxd_dm_get_object(_app_dm, "PeriodicFileUpload");
+        _root_object = amxd_dm_get_object(_app_dm, "FileTransfer");
         periodicfileupload_init(parser);
         break;
     case AMXO_STOP:
