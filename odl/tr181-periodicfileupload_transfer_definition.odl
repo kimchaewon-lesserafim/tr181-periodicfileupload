@@ -1,0 +1,225 @@
+%define {
+
+    select 'FileTransfer' {
+
+        /*
+         * This object contains parameters relating to the file transfer.
+         * At most one entry in this table can exist with a given value for Alias.
+         * On creation of a new table entry, the Agent MUST (if not supplied by the Controller on creation) choose,
+         * initial values for Alias such that the new entry does not conflict with any existing entries.
+         * @version 2.20
+         */
+        %persistent object Transfer[] {
+            counted with TransferNumberOfEntries;
+            on action destroy call dm_transfer_destroyed;
+
+            /*
+             * [Alias] A non-volatile unique key used to reference this instance. Alias provides a mechanism for a Controller to label this instance for future reference.
+             * The following mandatory constraints MUST be enforced:
+             *  - The value MUST NOT be empty.
+             *  - The value MUST start with a letter.
+             *  - If the value is not assigned by the Controller at creation time, the Agent MUST assign a value with an “cpe-” prefix.
+             * Once it’s been set, this parameter is immutable.
+             * If the value isn’t assigned by the Controller on creation, the Agent MUST choose an initial value that doesn’t conflict with any existing entries.
+             * This is a non-functional key and its value MUST NOT change once it’s been assigned by the Controller or set internally by the Agent.
+             * @version 2.20
+             */
+            %persistent %write-once %unique %key string Alias {
+                userflags %upc;
+                on action validate call check_maximum_length 64;
+            }
+
+            /*
+             * Enables or disables the instance.
+             * If the instance is disabled then the transfers are not performed.
+             * @version 2.20
+             */
+            %persistent bool Enable = false;
+
+            /* Indicates the status of the Transfer instances.
+             * enum ["Idle", "Creating", "Uploading", "Success", "Error"]
+             * The following sequences will be implemented when an transfer occurred:
+             * Idle → Uploading → Success → Idle
+             * Idle → Uploading → Error → Idle
+             * Idle → Creating → Error → Idle
+             * Idle → Creating → Uploading → Success → Idle
+             * Idle → Creating → Uploading → Error → Idle
+             * @version 2.20
+             */
+            %read-only string Status {
+                default "Idle";
+                on action validate call check_enum [ "Idle", "Creating", "Uploading", "Success", "Error" ];
+            }
+
+            /*
+             * The value MUST be a member of the list reported by the FileTransfer.TypesSupported parameter.
+             * Transfer type being used.
+             * @version 2.20
+             */
+            %persistent string Type {
+                userflags %upc;
+                default "PeriodicUpload";
+                on action validate call check_is_in "FileTransfer.TypesSupported";
+            }
+
+            /*
+             * Identifier of the service responsible for the instance creation.
+             * @version 2.20
+             */
+            %persistent string Origin {
+                userflags %upc;
+                default "tr181-periodicfileupload";
+                on action validate call check_maximum_length 64;
+            }
+
+            /*
+             * Path and filename of the file to be transferred on the filesystem.
+             * Which MUST use the uri scheme file [RFC8089].
+             * @version 2.20
+             */
+            %persistent string FilePath {
+                default "";
+                userflags %upc;
+                on action validate call check_maximum_length 2048;
+            }
+
+            /*
+             * Reference to the FileTransfer.Profile.{i} instance to be used to perform the transfer.
+             * @version 2.20
+             */
+            %persistent csv_string ProfileReference {
+                userflags %upc;
+                on action validate call check_maximum_length 256;
+                on action validate call matches_regexp "^(Device\.${global_vendor_prefix_})?FileTransfer\.Profile\.([^\.]*|\[.*\])+\.?$";
+                on action validate call check_is_object_ref  { "'Device.${global_vendor_prefix_}FileTransfer.'" = "FileTransfer." };
+                on action write call set_object_ref;
+                on action destroy call destroy_object_ref;
+            }
+
+            /*
+             * This string -if not empty- denotes the script to run prior to the transfer operation.
+             * If FilePath is empty, the PreHookScript is responsible to generate the file and set the FilePath parameter value.
+             * At the end of the transfer process, the Path parameter should be set back to empty.
+             * In case of error during the file generation, the PreHookScript is responsible to set the LastErrorCode of Transfer instance.
+             * @version 2.20
+             */
+            %persistent string PreHookScript {
+                userflags %upc;
+                default "";
+                on action validate call check_maximum_length 1024;
+            }
+
+            /*
+             * This string -if not empty- denotes the script to run after the transfer operation.
+             * If needed this script is responsible to set back Path parameter to empty and delete the file generated.
+             * @version 2.20
+             */
+            %persistent string PostHookScript {
+                userflags %upc;
+                default "";
+                on action validate call check_maximum_length 1024;
+            }
+
+            /*
+             * Time reference in UTC of the last successful transfer.
+             * @version 2.20
+             */
+            %read-only datetime LastSuccess = "1970-01-01T00:00:00Z";
+
+            /*
+             * Time reference in UTC of the last failed transfer.
+             * @version 2.20
+             */
+            %read-only datetime LastFailed = "1970-01-01T00:00:00Z";
+
+            /*
+             * Error code of the last failed transfer.
+             * @version 2.20
+             */
+            %read-only uint32 LastErrorCode = 0;
+
+            /*
+             * Counter of successful transfer
+             * @version 2.20
+             */
+            %read-only uint64 SuccessCount = 0;
+
+            /*
+             * Counter of failed transfer
+             * @version 2.20
+             */
+            %read-only uint64 FailedCount = 0;
+
+            /*
+             * This object contains parameters specific to the periodic upload.
+             * @version 2.20
+             */
+            %persistent object PeriodicUpload {
+                /*
+                * An absolute time reference in UTC to determine when the file will be transmitted. Each file upload interval MUST complete at this reference time plus or minus an integer multiple of Interval, unless unable to due to higher prioritized operations.
+                * TimeReference is used only to set the “phase” of the file upload intervals. The actual value of TimeReference can be arbitrarily far into the past or future.
+                * If TimeReference is changed while periodic file upload is enabled, the first file upload interval begins immediately.
+                * The Unknown Time value as defined in [TR-106] indicates that no particular time reference is specified. That is, the Device MAY locally choose the time reference, and is required only to adhere to the specified file upload intervals.
+                * If absolute time is not available to the Device, its file upload interval behavior MUST be the same as if the TimeReference parameter was set to the Unknown Time value.
+                * For example, if Interval is 86400 (a day) and if TimeReference is set to UTC midnight on some day (in the past, present, or future) then the Device will upload its file(s) at midnight every 24 hours.
+                * Note that, if TimeReference is set to a time other than the Unknown Time, the first file upload interval (which has to begin immediately) will almost certainly be shorter than Interval). This is why TimeReference is defined in terms of when file upload intervals complete rather than start.
+                * @version 2.20
+                */
+                %persistent datetime TimeReference {
+                    userflags %upc;
+                    default "1970-01-01T00:00:00Z";
+                }
+
+                /*
+                * The file upload interval in seconds. Each file upload is tried based on this interval and TimeReference.
+                * File upload intervals MUST begin every Interval seconds.
+                * If Interval is changed while Periodic File Upload is enabled, the first file upload interval begins immediately.
+                * For example, if Interval is 86400 (a day) and if TimeReference is set to UTC midnight on some day (in the past, present, or future) then the Device will upload its file(s) at midnight every 24 hours.
+                * @version 2.19
+                */
+                %persistent uint32 Interval {
+                    userflags %upc;
+                    default 86400;
+                    on action validate call check_minimum 1;
+                }
+
+                /*
+                 * Date in UTC of the next upload.
+                 * @version 2.20
+                 */
+                %read-only datetime NextTransferDate = "1970-01-01T00:00:00Z";
+            }
+
+            /*
+             * This object contains parameters specific to the on demand upload.
+             * @version 2.20
+             */
+            %persistent object OnDemandUpload {
+                /*
+                 * Trigger to upload the file.
+                 * When Trigger parameter is set to 1, the upload of the file starts and as soon as the upload is finished (success or error) the parameter is set back to 0.
+                 * @version 2.20
+                 */
+                %persistent bool Trigger {
+                    default false;
+                    userflags %upc;
+                }
+            }
+        }
+    }
+}
+
+%populate {
+    on event "dm:instance-added" call dm_transfer_added
+        filter 'path matches "^FileTransfer\.Transfer\.$"';
+    on event "dm:object-changed" call dm_transfer_changed
+        filter 'path matches "^FileTransfer\.Transfer\.[0-9]+\.$" &&
+                !contains("parameters.Status")';
+    on event "dm:object-changed" call dm_transfer_status_done
+        filter 'path matches "^FileTransfer\.Transfer\.[0-9]+\.$" &&
+                (parameters.Status.to == "Success" ||
+                parameters.Status.to == "Error")';
+    on event "dm:object-changed" call dm_transfer_on_demand
+        filter 'path matches "^FileTransfer\.Transfer\.[0-9]+\.OnDemandUpload\.$" &&
+                parameters.Trigger.to == 1';
+}

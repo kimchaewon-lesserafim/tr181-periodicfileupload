@@ -1,0 +1,23 @@
+%populate {
+    object 'FileTransfer' {
+        object 'Transfer' {
+            instance add(Alias="transfer_test") {
+                parameter Enable = true;
+                parameter FilePath="./run_test";
+                parameter Origin="tr181-periodicfileupload";
+                parameter ProfileReference="FileTransfer.Profile.1";
+                parameter Type="PeriodicUpload";
+                object 'PeriodicUpload' {
+                    parameter Interval = 20;
+                }
+            }
+            instance add(Alias="transfer_on_demand") {
+                parameter Enable = true;
+                parameter FilePath="./run_test";
+                parameter Origin="tr181-periodicfileupload";
+                parameter ProfileReference="FileTransfer.Profile.2";
+                parameter Type="OnDemandUpload";
+            }
+        }
+    }
+}

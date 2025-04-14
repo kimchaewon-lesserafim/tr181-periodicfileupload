@@ -5,28 +5,102 @@
      * Individual upload configurations are defined in the Profile object.
      * @version 2.19
      */
-    %persistent object 'PeriodicFileUpload' {
+    %persistent object 'FileTransfer' {
         /*
          * Indicates whether or not periodic upload is enabled.
          * The default value SHOULD be false.
          * @version 2.19
          */
-        %persistent bool Enable = false;
+        %persistent bool Enable {
+            default false;
+            userflags %upc;
+        }
 
         /*
          * Comma-separated list of strings. Indicates the protocols that are supported.
          * Each list item is an enumaration of:
          *  - HTTP (As defined in [RFC9110])
          *  - HTTPS (As defined in [RFC9110])
-         * @version 2.19
+         * @version 2.20
          */
-        %read-only csv_string SupportedProtocols = "HTTP,HTTPS";
+        %read-only csv_string ProtocolsSupported = "HTTP,HTTPS";
 
-        %persistent csv_string SupportedPolicies = "Strict";
+        /*
+         * Comma-separated list of strings. Indicates the transfer types that are supported.
+         * Each list item is an enumeration of:
+         *  - OnDemandUpload
+         *  - PeriodicUpload
+         * @version 2.20
+         */
+        %read-only csv_string TypesSupported = "OnDemandUpload,PeriodicUpload";
+
+        /*
+         * This table stores information about a group of Certificate Authorities (CAs).
+         * A CA is a trusted entity that issues digital certificates used to verify the identity of servers, clients, or other entities in secure communication protocols like TLS.
+         *
+         * This group defines a collection of trusted CA certificates that can be used to validate server certificates during TLS connections.
+         * @version 2.20
+         */
+        %persistent object CABundleSupported[] {
+            /*
+             * The number of entries in the CABundleSupported table.
+             * @version 2.20
+             */
+            counted with CABundleSupportedNumberOfEntries;
+
+            /*
+             * This parameter specifies the path on the filesystem to the directory containing the CA certificate bundle.
+             * If CADir is empty, the certificates to be used are defined in Reference.
+             * @version 2.20
+             */
+            %persistent %read-only string CADir {
+                default "";
+                userflags %upc;
+            }
+
+            /*
+             * Comma-separated list of strings. Indicates the files path on the filesystem of the certificates to be used.
+             * @version 2.20
+             */
+            %persistent %read-only string Certificates {
+                default "";
+                userflags %upc;
+            }
+        }
+
+        /*
+         * This table stores the “client certificate/private key” pair that can be used during TLS connections.
+         * @version 2.20
+         */
+        %persistent object CertificateSupported[] {
+            /*
+             * The number of entries in the CertificateSupported table.
+             * @version 2.20
+             */
+            counted with CertificateSupportedNumberOfEntries;
+
+            /*
+             * Indicates the file path on the filesystem or the pkcs URI as defined in [RFC7512] of the client certificate to be used.
+             * @version 2.20
+             */
+            %persistent %read-only string ClientCertificate {
+                default "";
+                userflags %upc;
+            }
+
+            /*
+             * Indicates the file path on the filesystem or the pkcs URI as defined in [RFC7512] of the private key to be used.
+             * @version 2.20
+             */
+            %persistent %read-only string PrivateKey {
+                default "";
+                userflags %upc;
+            }
+        }
 
         /*
          * This object contains parameters relating to configuration for periodic uploading of log files, process crashdumps and kernel oopses to a designated File Server.
-         * Each table entry can be referenced by zero or more objects that have the PeriodicFileUploadProfileRef parameter.
+         * Each table entry can be referenced by zero or more objects that have the FileTransfer ProfileRef parameter.
          * The periodic upload will upload data for all of the objects that reference it.
          * At most one entry in this table can exist with a given value for Alias, or with a given value for Name. On creation of a new table entry, the Agent MUST (if not supplied by the Controller on creation) choose initial values for Alias and Name such that the new entry does not conflict with any existing entries.
          * @version 2.19
@@ -43,7 +117,10 @@
              * The default value SHOULD be false.
              * @version 2.19
              */
-            %persistent bool Enable = false;
+            %persistent bool Enable {
+                default false;
+                userflags %upc;
+            }
 
             /*
              * [Alias] A non-volatile unique key used to reference this instance. Alias provides a mechanism for a Controller to label this instance for future reference.
@@ -57,6 +134,7 @@
              * @version 2.19
              */
              %persistent %write-once %unique %key string Alias {
+                userflags %upc;
                 on action validate call check_maximum_length 64;
              }
 
@@ -67,30 +145,30 @@
              * @version 2.19
              */
             %persistent string Name {
+                userflags %upc;
                 default "";
                 on action validate call check_maximum_length 64;
             }
 
             /*
-             * The value MUST be a member of the list reported by the SupportedProtocols parameter. Protocol being used.
-             * @version 2.19
+             * The value MUST be a member of the list reported by the ProtocolsSupported parameter. Protocol being used.
+             * @version 2.20
              */
             %persistent string Protocol {
+                userflags %upc;
                 default "HTTP";
-                on action validate call check_is_in "PeriodicFileUpload.SupportedProtocols";
+                on action validate call check_is_in "FileTransfer.ProtocolsSupported";
             }
 
             /*
-             * An absolute time reference in UTC to determine when the file will be transmitted. Each file upload interval MUST complete at this reference time plus or minus an integer multiple of UploadInterval, unless unable to due to higher prioritized operations.
-             * TimeReference is used only to set the “phase” of the file upload intervals. The actual value of TimeReference can be arbitrarily far into the past or future.
-             * If TimeReference is changed while periodic file upload is enabled, the first file upload interval begins immediately.
-             * The Unknown Time value as defined in [TR-106] indicates that no particular time reference is specified. That is, the Device MAY locally choose the time reference, and is required only to adhere to the specified file upload intervals.
-             * If absolute time is not available to the Device, its file upload interval behavior MUST be the same as if the TimeReference parameter was set to the Unknown Time value.
-             * For example, if UploadInterval is 86400 (a day) and if TimeReference is set to UTC midnight on some day (in the past, present, or future) then the Device will upload its file(s) at midnight every 24 hours.
-             * Note that, if TimeReference is set to a time other than the Unknown Time, the first file upload interval (which has to begin immediately) will almost certainly be shorter than UploadInterval). This is why TimeReference is defined in terms of when file upload intervals complete rather than start.
-             * @version 2.19
+             * unsigned void Upload(mandatory string FilePath)
+             * Upload the file using the configuration of the profile.
+             *
+             * FilePath : path to the file to be uploaded on the filesystem
+             * return : Status 0 on success or an error code as described in https://tr369.org/tr-369-usp-error-code-details/ on failure.
+             * @version 2.20
              */
-            %persistent datetime TimeReference = "1970-01-01T00:00:00Z";
+            %protected void Upload(%in %mandatory string FilePath, %out uint32 Status);
 
             /*
              * This object defines the HTTP/HTTPS transport properties for a periodic file upload profile. This object is used when the Protocol parameter has a value of HTTP.
@@ -98,12 +176,12 @@
              * @version 2.19
              */
             %persistent object HTTP {
-
                 /*
                  * [URL] The URL of the server receiving the periodic file uploads.
                  * @version 2.19
                  */
                 %persistent string URL {
+                    userflags %upc;
                     default "";
                     on action validate call check_maximum_length 2048;
                 }
@@ -114,6 +192,7 @@
                  * @version 2.19
                  */
                 %persistent string Username {
+                    userflags %upc;
                     default "";
                     on action validate call check_maximum_length 256;
                 }
@@ -125,44 +204,49 @@
                  * @version 2.19
                  */
                 %persistent string Password {
+                    userflags %upc;
                     default "";
                     on action validate call check_maximum_length 256;
                 }
 
                 /*
-                 * CACert
-                 * @version 2.19
+                 * Reference in Device.X_PRPLWARE-COM_FileTransfer.CertificateSupported.{i} to the client certificate and private key to be used for HTTPS protocol.
+                 * @version 2.20
                  */
-                %persistent %read-only string CACert {
+                %persistent string Certicate {
+                    userflags %upc;
                     default "";
                     on action validate call check_maximum_length 256;
+                    on action validate call matches_regexp "^(Device\.${global_vendor_prefix_})?FileTransfer\.CertificateSupported\.([^\.]*|\[.*\])+\.?$";
+                    on action validate call check_is_object_ref  { "'Device.${global_vendor_prefix_}FileTransfer.'" = "FileTransfer." };
+                    on action write call set_object_ref;
+                    on action destroy call destroy_object_ref;
                 }
 
                 /*
-                 * CAPath
-                 * @version 2.19
+                 * Reference in Device.X_PRPLWARE-COM_FileTransfer.CABundleSupported.{i}. to the CA certificates to be used for HTTPs protocol.
+                 * @version 2.20
                  */
-                %persistent %read-only string CAPath {
+                %persistent string CABundle {
+                    userflags %upc;
                     default "";
-                    on action validate call check_maximum_length 1024;
+                    on action validate call check_maximum_length 256;
+                    on action validate call matches_regexp "^(Device\.${global_vendor_prefix_})?FileTransfer\.CABundleSupported\.([^\.]*|\[.*\])+\.?$";
+                    on action validate call check_is_object_ref  { "'Device.${global_vendor_prefix_}FileTransfer.'" = "FileTransfer." };
+                    on action write call set_object_ref;
+                    on action destroy call destroy_object_ref;
                 }
 
                 /*
-                 * ClientCert
-                 * @version 2.19
+                 * IP Protocol Version (e.g. 4 for IPv4 and 6 for IPv6).
+                 * A value of -1 indicates this criterion is not used for matching.
+                 * The valid values are : -1, 4, 6.
+                 * @version 2.20
                  */
-                %persistent %read-only string ClientCert {
-                    default "";
-                    on action validate call check_maximum_length 1024;
-                }
-
-                /*
-                 * PrivateKey
-                 * @version 2.19
-                 */
-                %persistent %read-only string PrivateKey {
-                    default "";
-                    on action validate call check_maximum_length 1024;
+                %persistent int32 IPVersion {
+                    userflags %upc;
+                    on action validate call check_enum [-1, 4, 6];
+                    default -1;
                 }
 
                 /*
@@ -171,19 +255,19 @@
                  *  - GZIP (As defined in [Section 3.5/RFC2616])
                  *  - Compress (As defined in [Section 3.5/RFC2616])
                  *  - Deflate (As defined in [Section 3.5/RFC2616])
-                 * @version 2.19
+                 * @version 2.20
                  */
-                %persistent csv_string SupportedCompressions = "None,GZIP,Compress,Deflate";
+                %persistent %read-only csv_string CompressionsSupported = "None,GZIP,Compress,Deflate";
 
                 /*
-                 * NOT IMPLEMENTED
                  * The value MUST be a member of the list reported by the CompressionsSupported parameter, or else be None.
                  * The value of this parameter represents the HTTP Compression mechanism to be used by the Device when transferring data to the file upload server.
-                 * @version 2.19
+                 * @version 2.20
                  */
                 %persistent string Compression {
+                    userflags %upc;
                     default "None";
-                    on action validate call check_is_in "PeriodicFileUpload.Profile.{i}.HTTP.SupportedCompressions";
+                    on action validate call check_is_in "FileTransfer.Profile.{i}.HTTP.CompressionsSupported";
                 }
 
                 /*
@@ -191,65 +275,176 @@
                  * Each list item is an enumeration of:
                  *  - POST (As defined in [Section 9.5/RFC2616])
                  *  - PUT (As defined in [Section 9.6/RFC2616])
-                 * @version 2.19
+                 * @version 2.20
                  */
-                %persistent csv_string SupportedMethods = "POST,PUT";
+                %persistent %read-only csv_string MethodsSupported = "POST,PUT";
 
                 /*
                  * The value MUST be a member of the list reported by the MethodsSupported parameter.
                  * The value of this parameter represents the HTTP method to be used by the Device when transferring data to the file upload server.
-                 * @version 2.19
+                 * @version 2.20
                  */
                 %persistent string Method {
+                    userflags %upc;
                     default "POST";
-                    on action validate call check_is_in "PeriodicFileUpload.Profile.{i}.HTTP.SupportedMethods";
+                    on action validate call check_is_in "FileTransfer.Profile.{i}.HTTP.MethodsSupported";
                 }
 
                 /*
-                 * When true, the Device encodes the HTTP Date Header [Section 14.18/RFC2616] in the HTTP client request.
-                 * @version 2.19
-                 */
-                %persistent bool UseDateHeader = true;
-
-                /*
-                 * NOT IMPLEMENTED
                  * When true, the Device retries unsuccessful attempts to transfer the remaining files.
                  * @version 2.19
                  */
-                %persistent bool RetryEnable = false;
+                %persistent bool RetryEnable {
+                    default false;
+                    userflags %upc;
+                }
 
                 /*
-                 * NOT IMPLEMENTED
                  * Configures the data transfer retry wait interval, in seconds, as specified in [Annex A.1.2.1/TR-369]. !!!TODO: Check this ref and decide what to do with text here!!!
                  * The device MUST use a random value between RetryMinimumWaitInterval and (RetryMinimumWaitInterval * RetryIntervalMultiplier / 1000) as the first retry wait interval. Other values in the retry pattern MUST be calculated using this value as a starting point.
                  * @version 2.19
                  */
                 %persistent uint16 RetryMinimumWaitInterval {
+                    userflags %upc;
                     default 5;
                     on action validate call check_range [1, 65535];
                 }
 
                 /*
-                 * NOT IMPLEMENTED
                  * Configures the retry interval multiplier as specified in [Annex A.1.2.1/TR-369]. !!!TODO: Check this ref and decide what to do with text here!!!
                  * This value is expressed in units of 0.001. Hence the values of the multiplier range between 1.000 and 65.535.
                  * The device MUST use a random value between RetryMinimumWaitInterval and (RetryMinimumWaitInterval * RetryIntervalMultiplier / 1000) as the first retry wait interval. Other values in the retry pattern MUST be calculated using this value as a starting point.
                  * @version 2.19
                  */
                 %persistent uint16 RetryIntervalMultiplier {
+                    userflags %upc;
                     default 2000;
                     on action validate call check_range [1000, 65535];
                 }
 
                 /*
-                 * NOT IMPLEMENTED
-                 * Determines whether or not file transfers that have failed are required to be persisted across reboots.
-                 * If PersistAcrossReboot is true, then failed file transfers MUST be persisted across reboots.
-                 * If PersistAcrossReboot is false, then failed file transfers are not required to be persisted across reboots.
-                 * @version 2.19
+                 * Contains the description of the field to be added to the HTTP header [Section 14.18/RFC2616] in the HTTP client request.
+                 * @version 2.20
                  */
-                %persistent bool PersistAcrossReboot = false;
+                %persistent object RequestHeaderParameter[] {
+                    /*
+                     * The number of entries in the RequestHeaderParameter table.
+                     * @version 2.20
+                     */
+                    counted with RequestHeaderParameterNumberOfEntries;
+
+                    /*
+                     * Name of the HTTP header field.
+                     * @version 2.20
+                     */
+                    %persistent string Name {
+                        default "";
+                        userflags %upc;
+                    }
+
+                    /*
+                     * Value of the header field parameter. If Value is empty, the value of the header field is the value of Reference.
+                     * @version 2.20
+                     */
+                    %persistent string Value {
+                        default "";
+                        userflags %upc;
+                    }
+
+                    /*
+                     * The value MUST be the path name of a parameter to be used as the header field value.
+                     * If the value of this parameter is empty, then this object is not encoded in the report header.
+                     * @version 2.20
+                     */
+                    %persistent string Reference {
+                        default "";
+                        userflags %upc;
+                    }
+                }
+
+                /*
+                 * This object represents an instance of a parameter to be used in the report header used as part of the HTTP Request-URI transmitted by the CPE to the collection server using the Request-URI.
+                 * @version 2.20
+                 */
+                %persistent object RequestURIParameter[] {
+                    /*
+                     * The number of entries in the RequestURIParameter table.
+                     * @version 2.20
+                     */
+                    counted with RequestURIParameterNumberOfEntries;
+
+                    /*
+                     * Name of the Request-URI parameter. If empty, the name of the Request-URI parameter is the value of Reference.
+                     * @version 2.20
+                     */
+                    %persistent string Name {
+                        default "";
+                        userflags %upc;
+                    }
+
+                    /*
+                     * The value MUST be the path name of a parameter to be used as the Request-URI parameter.
+                     * If the value of this parameter is empty, then this object is not encoded in the report header.
+                     * @version 2.20
+                     */
+                    %persistent string Reference {
+                        default "";
+                        userflags %upc;
+                    }
+                }
             }
         }
+
+        /*
+         * This object contains the success or failure statistics of all upload method.
+         * @version 2.20
+         */
+        %read-only object Stats {
+
+            /*
+             * Counter of successful upload
+             * @version 2.20
+             */
+            %read-only uint64 TotalUploadSuccessful = 0;
+
+            /*
+             * Counter of failed upload
+             * @version 2.20
+             */
+            %read-only uint64 TotalUploadFailed = 0;
+
+            /*
+             * Counter of successful periodic upload
+             * @version 2.20
+             */
+            %read-only uint64 PeriodicUploadSuccessful = 0;
+
+            /*
+             * Counter of failed periodic upload
+             * @version 2.20
+             */
+            %read-only uint64 PeriodicUploadFailed = 0;
+
+            /*
+             * Counter of successful on demand upload
+             * @version 2.20
+             */
+            %read-only uint64 OnDemandUploadSuccessful = 0;
+
+            /*
+             * Counter of failed on demand upload
+             * @version 2.20
+             */
+            %read-only uint64 OnDemandUploadFailed = 0;
+        }
     }
+}
+
+%populate {
+    on event "app:start" call app_start;
+    on event "dm:object-changed" call dm_filetransfer_enable
+        filter 'path == "FileTransfer." && contains("parameters.Enable")';
+    on event "dm:object-changed" call dm_profile_enable
+        filter 'path matches "^FileTransfer\.Profile\.[0-9]+\.$" &&
+                contains("parameters.Enable")';
 }

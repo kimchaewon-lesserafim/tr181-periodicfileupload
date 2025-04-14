@@ -68,5 +68,7 @@ int test_teardown(void** state);
 
 void test_can_start_plugin(void** state);
 void test_can_stop_plugin(void** state);
+void test_profile_upload(void** state);
+void test_profile_compression(void** state);
 
 #endif // __TEST_PLUGIN_START_STOP_H__

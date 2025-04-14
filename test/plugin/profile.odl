@@ -1,0 +1,24 @@
+%populate {
+    object 'FileTransfer' {
+        parameter Enable=true;
+        object 'Profile' {
+            instance add(Alias="test") {
+                parameter Enable = true;
+                parameter Name = "Test";
+                parameter Protocol = "HTTP";
+                object 'HTTP' {
+                    parameter URL = "http://127.0.0.1:8080";
+                }
+            }
+            instance add(Alias="compressed") {
+                parameter Enable = true;
+                parameter Name = "GZIP_test";
+                parameter Protocol = "HTTP";
+                object 'HTTP' {
+                    parameter URL = "http://127.0.0.1:8080";
+                    parameter Compression = "GZIP";
+                }
+            }
+        }
+    }
+}
