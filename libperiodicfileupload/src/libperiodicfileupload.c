@@ -223,7 +223,7 @@ static void pfu_upload_timer_cb(UNUSED amxp_timer_t* timer, void* priv) {
             if(rv == PFU_CB_DELAY) {
                 break;
             }
-            when_failed_trace(file->preupload_cb(file->id, file->preupload_data), exit, ERROR, "Preupload callback failed");
+            when_failed_trace(rv, exit, ERROR, "Preupload callback failed");
         }
         if(strcmp(GETP_CHAR(&ret, "0.0.Protocol"), "HTTP") == 0) {
             pfu_http_request(file, profile, &ret);
@@ -493,8 +493,11 @@ periodicfileupload_cb_status_t periodicfileupload_exec_script_cb(const char* id,
     when_str_empty_trace(script_realpath, exit, ERROR, "Couldn't find realpath for %s (%s)", amxc_string_get(&script_fullpath, 0), strerror(errno));
     when_false_trace(strncmp(scripts_directory, script_realpath, strlen(scripts_directory)) == 0, exit, ERROR, "Trying to escape script directory: %s", script_realpath);
     amxp_subproc_new(&proc);
-    amxp_subproc_start_wait(proc, 5000, script_realpath);
+    amxp_subproc_start_wait(proc, 5000, script_realpath, NULL);
     rv = (amxp_subproc_get_exitstatus(proc) == 0) ? PFU_CB_OK : PFU_CB_ERROR;
+    if(rv != 0) {
+        SAH_TRACEZ_ERROR(ME, "Process %s ended with status %d", script_realpath, rv);
+    }
     amxp_subproc_delete(&proc);
 exit:
     amxc_string_clean(&script_fullpath);
