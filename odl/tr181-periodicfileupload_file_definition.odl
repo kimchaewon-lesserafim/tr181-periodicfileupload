@@ -61,8 +61,8 @@
              */
             %persistent csv_string ProfileReferences {
                 on action validate call check_maximum_length 256;
-                on action validate call csv_values_matches_regexp "^(Device\.)?FileTransfer\.Profile\.([^\.]*|\[.*\])+\.?$";
-                on action validate call check_is_object_ref  { "'Device.FileTransfer.'" = "FileTransfer." };
+                on action validate call csv_values_matches_regexp "^(Device\.${global_vendor_prefix_})?FileTransfer\.Profile\.([^\.]*|\[.*\])+\.?$";
+                on action validate call check_is_object_ref  { "'Device.${global_vendor_prefix_}FileTransfer.'" = "FileTransfer." };
                 on action write call set_object_ref;
                 on action destroy call destroy_object_ref;
             }

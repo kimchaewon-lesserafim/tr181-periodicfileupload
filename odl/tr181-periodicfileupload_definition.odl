@@ -25,6 +25,58 @@
         %persistent csv_string SupportedPolicies = "Strict";
 
         /*
+         * This table stores information about a group of Certificate Authorities (CAs).
+         * A CA is a trusted entity that issues digital certificates used to verify the identity of servers, clients, or other entities in secure communication protocols like TLS.
+         *
+         * This group defines a collection of trusted CA certificates that can be used to validate server certificates during TLS connections.
+         * @version 2.20
+         */
+        %persistent object CABundleSupported[] {
+            /*
+             * The number of entries in the CABundleSupported table.
+             * @version 2.20
+             */
+            counted with CABundleSupportedNumberOfEntries;
+
+            /*
+             * This parameter specifies the path on the filesystem to the directory containing the CA certificate bundle.
+             * If CADir is empty, the certificates to be used are defined in Reference.
+             * @version 2.20
+             */
+            %persistent %read-only string CADir = "";
+
+            /*
+             * Comma-separated list of strings. Indicates the files path on the filesystem of the certificates to be used.
+             * @version 2.20
+             */
+            %persistent %read-only string Certificates = "";
+        }
+
+        /*
+         * This table stores the “client certificate/private key” pair that can be used during TLS connections.
+         * @version 2.20
+         */
+        %persistent object CertificateSupported[] {
+                        /*
+             * The number of entries in the CertificateSupported table.
+             * @version 2.20
+             */
+            counted with CertificateSupportedNumberOfEntries;
+
+            /*
+             * Indicates the file path on the filesystem or the pkcs URI as defined in [RFC7512] of the client certificate to be used.
+             * @version 2.20
+             */
+            %persistent %read-only string ClientCertificate = "";
+
+            /*
+             * Indicates the file path on the filesystem or the pkcs URI as defined in [RFC7512] of the private key to be used.
+             * @version 2.20
+             */
+            %persistent %read-only string PrivateKey = "";
+        }
+
+        /*
          * This object contains parameters relating to configuration for periodic uploading of log files, process crashdumps and kernel oopses to a designated File Server.
          * Each table entry can be referenced by zero or more objects that have the FileTransfer ProfileRef parameter.
          * The periodic upload will upload data for all of the objects that reference it.
@@ -130,39 +182,29 @@
                 }
 
                 /*
-                 * CACert
-                 * @version 2.19
+                 * Reference in Device.X_PRPLWARE-COM_FileTransfer.CertificateSupported.{i} to the client certificate and private key to be used for HTTPS protocol.
+                 * @version 2.20
                  */
-                %persistent %read-only string CACert {
+                %persistent string Certicate {
                     default "";
                     on action validate call check_maximum_length 256;
+                    on action validate call csv_values_matches_regexp "^(Device\.${global_vendor_prefix_})?FileTransfer\.CertificateSupported\.([^\.]*|\[.*\])+\.?$";
+                    on action validate call check_is_object_ref  { "'Device.${global_vendor_prefix_}FileTransfer.'" = "FileTransfer." };
+                    on action write call set_object_ref;
+                    on action destroy call destroy_object_ref;
                 }
 
                 /*
-                 * CAPath
-                 * @version 2.19
+                 * Reference in Device.X_PRPLWARE-COM_FileTransfer.CABundleSupported.{i}. to the CA certificates to be used for HTTPs protocol.
+                 * @version 2.20
                  */
-                %persistent %read-only string CAPath {
+                %persistent string CABundle {
                     default "";
-                    on action validate call check_maximum_length 1024;
-                }
-
-                /*
-                 * ClientCert
-                 * @version 2.19
-                 */
-                %persistent %read-only string ClientCert {
-                    default "";
-                    on action validate call check_maximum_length 1024;
-                }
-
-                /*
-                 * PrivateKey
-                 * @version 2.19
-                 */
-                %persistent %read-only string PrivateKey {
-                    default "";
-                    on action validate call check_maximum_length 1024;
+                    on action validate call check_maximum_length 256;
+                    on action validate call csv_values_matches_regexp "^(Device\.${global_vendor_prefix_})?FileTransfer\.CABundleSupported\.([^\.]*|\[.*\])+\.?$";
+                    on action validate call check_is_object_ref  { "'Device.${global_vendor_prefix_}FileTransfer.'" = "FileTransfer." };
+                    on action write call set_object_ref;
+                    on action destroy call destroy_object_ref;
                 }
 
                 /*
@@ -251,5 +293,6 @@
                 %persistent bool PersistAcrossReboot = false;
             }
         }
+
     }
 }

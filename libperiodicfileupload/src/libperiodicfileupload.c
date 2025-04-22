@@ -163,6 +163,31 @@ exit:
     return format;
 }
 
+static void pfu_http_request_https(ftx_request_t* req, amxc_var_t* http_dm) {
+    int rv = 0;
+    amxc_var_t dm;
+
+    amxc_var_init(&dm);
+    if(!str_empty(GET_CHAR(http_dm, "CABundle"))) {
+        rv = amxb_get(get_periodicfileupload_bus(), GET_CHAR(http_dm, "CABundle"), 0, &dm, 1);
+        if(rv == amxd_status_ok) {
+            ftx_request_set_ca_certificates(req, GETP_CHAR(&dm, "0.0.Certificates"), GETP_CHAR(&dm, "0.0.CADir"));
+        } else {
+            SAH_TRACEZ_ERROR(ME, "Couldn't get CABundle information for %s (%d)", GET_CHAR(http_dm, "CABundle"), rv);
+        }
+    }
+    if(!str_empty(GET_CHAR(http_dm, "Certificate"))) {
+        rv = amxb_get(get_periodicfileupload_bus(), GET_CHAR(http_dm, "Certificate"), 0, &dm, 1);
+        if(rv == amxd_status_ok) {
+            ftx_request_set_client_certificates(req, NULL, GETP_CHAR(&dm, "0.0.ClientCertificate"), GET_CHAR(&dm, "0.0.PrivateKey"));
+        } else {
+            SAH_TRACEZ_ERROR(ME, "Couldn't get Certificate information for %s (%d)", GET_CHAR(http_dm, "Certificate"), rv);
+        }
+
+    }
+    amxc_var_clean(&dm);
+}
+
 static void pfu_http_request(pfu_file_t* file, pfu_profile_t* profile, amxc_var_t* dm) {
     amxc_var_t* http_dm = GETP_ARG(dm, "0.1.");
     amxc_var_t* profile_dm = GETP_ARG(dm, "0.0.");
@@ -188,10 +213,7 @@ static void pfu_http_request(pfu_file_t* file, pfu_profile_t* profile, amxc_var_
         ftx_request_set_credentials(req, ftx_authentication_any, GET_CHAR(http_dm, "Username"), GET_CHAR(http_dm, "Password"));
     }
     if(strcmp(GET_CHAR(profile_dm, "Protocol"), "HTTPS") == 0) {
-        ftx_request_set_ca_certificates(req, GET_CHAR(http_dm, "CACert"), GET_CHAR(http_dm, "CAPath"));
-        if(!str_empty(GET_CHAR(http_dm, "ClientCert"))) {
-            ftx_request_set_client_certificates(req, NULL, GET_CHAR(http_dm, "ClientCert"), GET_CHAR(http_dm, "PrivateKey"));
-        }
+        pfu_http_request_https(req, http_dm);
     }
     ftx_request_set_target_file(req, file->file_url);
     ftx_request_set_data(req, profile);
@@ -223,7 +245,7 @@ static void pfu_upload_timer_cb(UNUSED amxp_timer_t* timer, void* priv) {
             if(rv == PFU_CB_DELAY) {
                 break;
             }
-            when_failed_trace(rv, exit, ERROR, "Preupload callback failed");
+            when_failed_trace(rv, exit, ERROR, "Preupload callback failed (%d)", rv);
         }
         if(strcmp(GETP_CHAR(&ret, "0.0.Protocol"), "HTTP") == 0) {
             pfu_http_request(file, profile, &ret);
