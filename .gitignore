@@ -1,0 +1,12 @@
+.vscode
+output/
+odl/tr181-periodicfileupload_caps.odl
+.built*
+ipkg-*
+apk-*
+.configured*
+.prepared
+.pkgdir
+CHECKSEC
+.quilt_checked
+.source_dir

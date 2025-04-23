@@ -1,0 +1,48 @@
+#include "mod_sahtrace.odl";
+#include "mod_apparmor.odl";
+#include "global_variables.odl";
+
+%config {
+    name = "tr181-periodicfileupload";
+    storage-type = "odl";
+    storage-path = "${rw_data_path}/${name}";
+
+    system-signals = [ 17 ]; // enable SIGCHILD
+
+    scripts-directory = "/usr/bin/periodicfileupload/";
+
+    import-dbg = false;
+    odl = {
+        dm-load = true,
+        load-dm-events = true,
+        dm-save = true,
+        dm-save-on-changed = true,
+        dm-save-delay = 1000,
+        dm-defaults = "defaults.d/",
+        directory = "${storage-path}/odl"
+    };
+    dm-eventing-enabled = true;
+    dm-events-before-start = true;
+    sahtrace = {
+        type = "syslog",
+        level = "${default_log_level}"
+    };
+
+    trace-zones = {
+        "periodic-upload" = "${default_trace_zone_level}",
+        "libperiodicup" = "${default_trace_zone_level}"
+    };
+}
+
+import "mod-dmext.so";
+import "${name}.so" as "${name}";
+
+include "${name}_definition.odl";
+include "${name}_file_definition.odl";
+#include "${name}_vars.odl";
+#include "${name}_caps.odl";
+
+%define {
+    entry-point "${name}".main;
+}
+
