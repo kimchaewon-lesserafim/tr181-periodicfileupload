@@ -291,6 +291,37 @@
                  * @version 2.19
                  */
                 %persistent bool PersistAcrossReboot = false;
+
+                /*
+                 * Contains the description of the field to be added to the HTTP header [Section 14.18/RFC2616] in the HTTP client request.
+                 * @version 2.20
+                 */
+                %persistent object RequestHeaderParameter[] {
+                    /*
+                     * The number of entries in the RequestHeaderParameter table.
+                     * @version 2.20
+                     */
+                    counted with RequestHeaderParameterNumberOfEntries;
+
+                    /*
+                     * Name of the HTTP header field.
+                     * @version 2.20
+                     */
+                    %persistent string Name = "";
+
+                    /*
+                     * Value of the header field parameter. If Value is empty, the value of the header field is the value of Reference.
+                     * @version 2.20
+                     */
+                    %persistent string Value = "";
+
+                    /*
+                     * The value MUST be the path name of a parameter to be used as the header field value.
+                     * If the value of this parameter is empty, then this object is not encoded in the report header.
+                     * @version 2.20
+                     */
+                    %persistent string Reference = "";
+                }
             }
         }
 

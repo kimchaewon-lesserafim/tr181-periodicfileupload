@@ -83,7 +83,6 @@
 
 #include "test_libpfu_start_stop.h"
 
-
 int test_setup(UNUSED void** state) {
     int retval;
 
@@ -109,7 +108,7 @@ void test_can_start_libpfu(UNUSED void** state) {
     assert_int_not_equal(periodicfileupload_register_file(NULL, NULL, NULL), 0);
     assert_int_not_equal(periodicfileupload_register_file("toto", NULL, NULL), 0);
     assert_int_not_equal(periodicfileupload_register_file("toto", "toto", NULL), 0);
-    assert_int_equal(periodicfileupload_register_file("toto", "toto", "FileTransfer.Profile.1."), 0);
+    assert_int_equal(periodicfileupload_register_file("toto", "toto", "FileTransfer.Profile.1"), 0);
     amxut_bus_handle_events();
 
     assert_int_not_equal(periodicfileupload_set_interval(NULL, 0), 0);
@@ -155,7 +154,7 @@ void test_can_start_libpfu(UNUSED void** state) {
 void test_libpfu_upload_timer(UNUSED void** state) {
     int fd;
 
-    assert_int_equal(periodicfileupload_register_file("toto", "toto", "FileTransfer.Profile.1."), 0);
+    assert_int_equal(periodicfileupload_register_file("toto", "toto", "FileTransfer.Profile.1"), 0);
     assert_int_equal(periodicfileupload_set_interval("toto", 60), 0);
     assert_int_equal(periodicfileupload_set_policy("toto", "Strict"), 0);
     assert_int_equal(periodicfileupload_start("toto"), 0);
