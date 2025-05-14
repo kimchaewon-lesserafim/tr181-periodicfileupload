@@ -229,20 +229,77 @@ static void pfu_http_request_add_custom_headers(ftx_request_t* req, pfu_profile_
     return;
 }
 
+static int pfu_http_forge_request_url(pfu_file_t* file, pfu_profile_t* profile, amxc_var_t* dm, amxc_string_t* url) {
+    int rv = -1;
+    amxc_ts_t now;
+    amxc_var_t* http_dm = amxc_var_get_pathf(dm, AMXC_VAR_FLAG_DEFAULT, "0.'%s.HTTP.'.", profile->name);
+    amxc_string_t expected_path;
+    uint32_t nb_param = 0;
+
+    amxc_string_init(&expected_path, 0);
+    when_null_trace(http_dm, exit, ERROR, "HTTP dm couldn't be found");
+    when_str_empty_trace(GET_CHAR(http_dm, "URL"), exit, ERROR, "Profile %s has empty URL.", profile->name);
+    amxc_ts_now(&now);
+    amxc_string_setf(url, "%s/%s_%s", GET_CHAR(http_dm, "URL"), get_amxc_ts_format_string(&now), basename(file->file_url));
+    amxc_string_setf(&expected_path, "%s.HTTP.RequestURIParameter.", profile->name);
+    amxc_var_for_each(obj, GETP_ARG(dm, "0.")) {
+        if(strcmp(amxc_var_key(obj), amxc_string_get(&expected_path, 0)) == 0) {         // Case for template object
+            continue;
+        }
+        if(strncmp(amxc_var_key(obj), amxc_string_get(&expected_path, 0), amxc_string_text_length(&expected_path)) == 0) {
+            if(str_empty(GET_CHAR(obj, "Name"))) {
+                continue;
+            }
+            if(!str_empty(GET_CHAR(obj, "Value"))) {
+                if(nb_param == 0) {
+                    amxc_string_appendf(url, "?%s=%s", GET_CHAR(obj, "Name"), GET_CHAR(obj, "Value"));
+                } else {
+                    amxc_string_appendf(url, "&%s=%s", GET_CHAR(obj, "Name"), GET_CHAR(obj, "Value"));
+                }
+                ++nb_param;
+            } else if(!str_empty(GET_CHAR(obj, "Reference"))) {
+                amxc_var_t ret;
+                int get_rv;
+
+                amxc_var_init(&ret);
+                get_rv = amxb_get(get_periodicfileupload_bus(), GET_CHAR(obj, "Reference"), 10, &ret, 1);
+                const amxc_htable_t* htable = amxc_var_constcast(amxc_htable_t, GETP_ARG(&ret, "0.0."));
+                if((htable == NULL) || (amxc_htable_get_first(htable) == NULL) || (amxc_htable_it_get_data(amxc_htable_get_first(htable), amxc_var_t, hit) == NULL)) {
+                    SAH_TRACEZ_ERROR(ME, "Couldn't get the variable value: %s (%d)", GET_CHAR(obj, "Reference"), get_rv);
+                    amxc_var_clean(&ret);
+                    continue;
+                }
+                char* value = amxc_var_dyncast(cstring_t, amxc_htable_it_get_data(amxc_htable_get_first(htable), amxc_var_t, hit));
+                if(!str_empty(value)) {
+                    if(nb_param == 0) {
+                        amxc_string_appendf(url, "?%s=%s", GET_CHAR(obj, "Name"), value);
+                    } else {
+                        amxc_string_appendf(url, "&%s=%s", GET_CHAR(obj, "Name"), value);
+                    }
+                    ++nb_param;
+                }
+                free(value);
+                amxc_var_clean(&ret);
+            }
+        }
+    }
+    rv = 0;
+exit:
+    amxc_string_clean(&expected_path);
+    return rv;
+}
+
 static void pfu_http_request(pfu_file_t* file, pfu_profile_t* profile, amxc_var_t* dm) {
     amxc_var_t* http_dm = amxc_var_get_pathf(dm, AMXC_VAR_FLAG_DEFAULT, "0.'%s.HTTP.'.", profile->name);
     amxc_var_t* profile_dm = amxc_var_get_pathf(dm, AMXC_VAR_FLAG_DEFAULT, "0.'%s.'.", profile->name);
     ftx_request_t* req = NULL;
     amxc_string_t url;
-    amxc_ts_t now;
 
     amxc_string_init(&url, 0);
-    amxc_ts_now(&now);
     when_false_trace(GET_BOOL(profile_dm, "Enable"), error, WARNING, "Profile is disabled. Not uploading file %s", file->file_url);
     when_failed_trace(ftx_request_new(&req, ftx_request_type_upload, pfu_http_response), error, ERROR, "Couldn't create new HTTP request (libfiletransfer)");
     when_failed_trace(access(file->file_url, F_OK), error, ERROR, "The file to be uploaded doesn't exist %s", file->file_url);
-    when_str_empty_trace(GET_CHAR(http_dm, "URL"), error, ERROR, "Profile %s has empty URL.", profile->name);
-    amxc_string_setf(&url, "%s/%s_%s", GET_CHAR(http_dm, "URL"), get_amxc_ts_format_string(&now), basename(file->file_url));
+    when_failed_trace(pfu_http_forge_request_url(file, profile, dm, &url), error, ERROR, "Error while trying to forge URL for file: %s", file->id);
     ftx_request_set_url(req, amxc_string_get(&url, 0));
     if(strcmp(GET_CHAR(http_dm, "Method"), "POST") == 0) {
         ftx_request_set_upload_method(req, ftx_upload_method_post);
