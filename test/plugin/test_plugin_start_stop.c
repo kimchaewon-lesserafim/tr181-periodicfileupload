@@ -86,7 +86,7 @@ int test_setup(UNUSED void** state) {
     amxo_resolver_ftab_add(amxut_bus_parser(), "app_start", AMXO_FUNC(_app_start));
 
     amxut_dm_load_odl("../../odl/tr181-periodicfileupload_definition.odl");
-    amxut_dm_load_odl("../../odl/tr181-periodicfileupload_file_definition.odl");
+    amxut_dm_load_odl("../../odl/tr181-periodicfileupload_transfer_definition.odl");
 
     assert_int_equal(_main(0, amxut_bus_dm(), amxut_bus_parser()), 0);
     return 0;

@@ -2,14 +2,17 @@
 
     select 'FileTransfer' {
 
-        %persistent object File[] {
-            counted with FileNumberOfEntries;
-            on action destroy call dm_file_destroyed;
+        /*
+         * This object contains parameters relating to the file transfer.
+         * At most one entry in this table can exist with a given value for Alias.
+         * On creation of a new table entry, the Agent MUST (if not supplied by the Controller on creation) choose,
+         * initial values for Alias such that the new entry does not conflict with any existing entries.
+         * @version 2.20
+         */
+        %persistent object Transfer[] {
+            counted with TransferNumberOfEntries;
+            on action destroy call dm_transfer_destroyed;
 
-            /*
-             * Enable the upload of the file
-             */
-            %persistent bool Enable = false;
 
             /*
              * [Alias] A non-volatile unique key used to reference this instance. Alias provides a mechanism for a Controller to label this instance for future reference.
@@ -26,7 +29,15 @@
             }
 
             /*
-             * Determines whom created this file.
+             * Enables or disables the instance.
+             * If the instance is disabled then the transfers are not performed.
+             * @version 2.20
+             */
+            %persistent bool Enable = false;
+
+            /*
+             * Identifier of the service responsible for the instance creation.
+             * @version 2.20
              */
             %persistent string Origin {
                 default "tr181-periodicfileupload";
@@ -34,10 +45,11 @@
             }
 
             /*
-             * Path of the file that will be periodically uploaded on the filesystem.
-             * The file only need to exist at the moment of the upload.
+             * Path and filename of the file to be transferred on the filesystem.
+             * Which MUST use the uri scheme file [RFC8089].
+             * @version 2.20
              */
-            %persistent string InternalPath {
+            %persistent string FilePath {
                 default "";
                 on action validate call check_maximum_length 2048;
             }
@@ -67,18 +79,29 @@
                 on action destroy call destroy_object_ref;
             }
 
-            %persistent string PreScript {
+            /*
+             * This string -if not empty- denotes the script to run prior to the transfer operation.
+             * If FilePath is empty, the PreHookScript is responsible to generate the file and set the FilePath parameter value.
+             * At the end of the transfer process, the Path parameter should be set back to empty.
+             * In case of error during the file generation, the PreHookScript is responsible to set the LastErrorCode of Transfer instance.
+             * @version 2.20
+             */
+            %persistent string PreHookScript {
                 default "";
                 on action validate call check_maximum_length 1024;
             }
 
-            %persistent string PostScript {
+            /*
+             * This string -if not empty- denotes the script to run after the transfer operation.
+             * If needed this script is responsible to set back Path parameter to empty and delete the file generated.
+             * @version 2.20
+             */
+            %persistent string PostHookScript {
                 default "";
                 on action validate call check_maximum_length 1024;
             }
 
             %persistent object Policy {
-                	
                 /*
                  * The value MUST be a member of the list reported by the SupportedPolicies parameter.
                  * The value of this parameter represents the policy to be used by the Device when transferring data to the file upload server.
@@ -99,8 +122,8 @@
 }
 
 %populate {
-    on event "dm:instance-added" call dm_file_added
-        filter 'path matches "^FileTransfer\.File\.$"';
-    on event "dm:object-changed" call dm_file_changed
-        filter 'path matches "^FileTransfer\.File\.[0-9]+\.$"';
+    on event "dm:instance-added" call dm_transfer_added
+        filter 'path matches "^FileTransfer\.Transfer\.$"';
+    on event "dm:object-changed" call dm_transfer_changed
+        filter 'path matches "^FileTransfer\.Transfer\.[0-9]+\.$"';
 }

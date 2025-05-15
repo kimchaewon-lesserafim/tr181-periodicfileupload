@@ -37,7 +37,7 @@ install: all
 	$(INSTALL) -D -p -m 0644 libperiodicfileupload/include/*.h $(DEST)$(INCLUDEDIR)/libperiodicfileupload/
 	$(INSTALL) -D -p -m 0644 odl/$(COMPONENT).odl $(DEST)/etc/amx/$(COMPONENT)/$(COMPONENT).odl
 	$(INSTALL) -D -p -m 0644 odl/$(COMPONENT)_definition.odl $(DEST)/etc/amx/$(COMPONENT)/$(COMPONENT)_definition.odl
-	$(INSTALL) -D -p -m 0644 odl/$(COMPONENT)_file_definition.odl $(DEST)/etc/amx/$(COMPONENT)/$(COMPONENT)_file_definition.odl
+	$(INSTALL) -D -p -m 0644 odl/$(COMPONENT)_transfer_definition.odl $(DEST)/etc/amx/$(COMPONENT)/$(COMPONENT)_transfer_definition.odl
 	$(INSTALL) -D -p -m 0644 odl/$(COMPONENT)_mapping.odl $(DEST)/etc/amx/tr181-device/extensions/01_device-global-vendor-prefix_periodicfileupload_mapping.odl
 	$(INSTALL) -D -p -m 0644 odl/$(COMPONENT)_caps.odl $(DEST)/etc/amx/$(COMPONENT)/$(COMPONENT)_caps.odl
 	$(INSTALL) -d -m 0755 $(DEST)//etc/amx/$(COMPONENT)/defaults.d
@@ -57,7 +57,7 @@ package: all
 	$(INSTALL) -D -p -m 0644 libperiodicfileupload/include/*.h $(PKGDIR)$(INCLUDEDIR)/libperiodicfileupload/
 	$(INSTALL) -D -p -m 0644 odl/$(COMPONENT).odl $(PKGDIR)/etc/amx/$(COMPONENT)/$(COMPONENT).odl
 	$(INSTALL) -D -p -m 0644 odl/$(COMPONENT)_definition.odl $(PKGDIR)/etc/amx/$(COMPONENT)/$(COMPONENT)_definition.odl
-	$(INSTALL) -D -p -m 0644 odl/$(COMPONENT)_file_definition.odl $(PKGDIR)/etc/amx/$(COMPONENT)/$(COMPONENT)_file_definition.odl
+	$(INSTALL) -D -p -m 0644 odl/$(COMPONENT)_transfer_definition.odl $(PKGDIR)/etc/amx/$(COMPONENT)/$(COMPONENT)_transfer_definition.odl
 	$(INSTALL) -D -p -m 0644 odl/$(COMPONENT)_mapping.odl $(PKGDIR)/etc/amx/tr181-device/extensions/01_device-global-vendor-prefix_periodicfileupload_mapping.odl
 	$(INSTALL) -D -p -m 0644 odl/$(COMPONENT)_caps.odl $(PKGDIR)/etc/amx/$(COMPONENT)/$(COMPONENT)_caps.odl
 	$(INSTALL) -d -m 0755 $(PKGDIR)//etc/amx/$(COMPONENT)/defaults.d

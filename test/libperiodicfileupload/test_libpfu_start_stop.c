@@ -89,7 +89,7 @@ int test_setup(UNUSED void** state) {
     amxut_bus_setup(state);
 
     amxut_dm_load_odl("../../odl/tr181-periodicfileupload_definition.odl");
-    amxut_dm_load_odl("../../odl/tr181-periodicfileupload_file_definition.odl");
+    amxut_dm_load_odl("../../odl/tr181-periodicfileupload_transfer_definition.odl");
 
     retval = periodicfileupload_init(amxut_bus_parser());
     assert_int_equal(retval, 0);

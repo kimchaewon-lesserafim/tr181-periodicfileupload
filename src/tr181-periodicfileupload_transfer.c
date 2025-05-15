@@ -63,9 +63,9 @@
 
 #define ME "periodic-upload"
 
-void _dm_file_added(UNUSED const char* const sig_name,
-                    const amxc_var_t* const data,
-                    UNUSED void* const priv) {
+void _dm_transfer_added(UNUSED const char* const sig_name,
+                        const amxc_var_t* const data,
+                        UNUSED void* const priv) {
     amxd_object_t* file = amxd_dm_signal_get_object(periodic_fupload_get_dm(), data);
     amxd_object_t* instance = amxd_object_get_instance(file, NULL, GET_UINT32(data, "index"));
     const char* script = NULL;
@@ -74,32 +74,32 @@ void _dm_file_added(UNUSED const char* const sig_name,
        (amxd_object_get_bool(instance, "Enable", NULL) == false)) {
         return;
     }
-    SAH_TRACEZ_NOTICE(ME, "New file (%s) has been added", amxd_object_get_name(instance, AMXD_OBJECT_NAMED));
+    SAH_TRACEZ_NOTICE(ME, "New transfer (%s) has been added", amxd_object_get_name(instance, AMXD_OBJECT_NAMED));
     periodicfileupload_register_file(amxd_object_get_name(instance, AMXD_OBJECT_NAMED),
-                                     GET_CHAR(amxd_object_get_param_value(instance, "InternalPath"), NULL),
+                                     GET_CHAR(amxd_object_get_param_value(instance, "FilePath"), NULL),
                                      GET_CHAR(amxd_object_get_param_value(instance, "ProfileReferences"), NULL));
     periodicfileupload_set_interval(amxd_object_get_name(instance, AMXD_OBJECT_NAMED), amxd_object_get_uint32_t(instance, "UploadInterval", NULL));
-    script = GET_CHAR(amxd_object_get_param_value(instance, "PreScript"), NULL);
+    script = GET_CHAR(amxd_object_get_param_value(instance, "PreHookScript"), NULL);
     if(script && *script) {
         periodicfileupload_preupload_cb(amxd_object_get_name(instance, AMXD_OBJECT_NAMED), periodicfileupload_exec_script_cb, (void*) script);
     }
-    script = GET_CHAR(amxd_object_get_param_value(instance, "PostScript"), NULL);
+    script = GET_CHAR(amxd_object_get_param_value(instance, "PostHookScript"), NULL);
     if(script && *script) {
         periodicfileupload_postupload_cb(amxd_object_get_name(instance, AMXD_OBJECT_NAMED), periodicfileupload_exec_script_cb, (void*) script);
     }
     periodicfileupload_start(amxd_object_get_name(instance, AMXD_OBJECT_NAMED));
 }
 
-void _dm_file_changed(UNUSED const char* const sig_name,
-                      const amxc_var_t* const data,
-                      UNUSED void* const priv) {
+void _dm_transfer_changed(UNUSED const char* const sig_name,
+                          const amxc_var_t* const data,
+                          UNUSED void* const priv) {
     amxd_object_t* file = amxd_dm_signal_get_object(periodic_fupload_get_dm(), data);
     const char* script = NULL;
 
     if(!periodic_fupload_enabled()) {
         return;
     }
-    SAH_TRACEZ_NOTICE(ME, "File (%s) has changed", amxd_object_get_name(file, AMXD_OBJECT_NAMED));
+    SAH_TRACEZ_NOTICE(ME, "Transfer (%s) has changed", amxd_object_get_name(file, AMXD_OBJECT_NAMED));
     if((amxd_object_get_bool(file, "Enable", NULL) == false)) {
         if((GETP_ARG(data, "parameters.Enable") != NULL) && (GETP_BOOL(data, "parameters.Enable.from") == true)) {
             periodicfileupload_deregister_file(amxd_object_get_name(file, AMXD_OBJECT_NAMED));
@@ -107,33 +107,33 @@ void _dm_file_changed(UNUSED const char* const sig_name,
         return;
     }
     periodicfileupload_register_file(amxd_object_get_name(file, AMXD_OBJECT_NAMED),
-                                     GET_CHAR(amxd_object_get_param_value(file, "InternalPath"), NULL),
+                                     GET_CHAR(amxd_object_get_param_value(file, "FilePath"), NULL),
                                      GET_CHAR(amxd_object_get_param_value(file, "ProfileReferences"), NULL));
     periodicfileupload_set_interval(amxd_object_get_name(file, AMXD_OBJECT_NAMED), amxd_object_get_uint32_t(file, "UploadInterval", NULL));
-    script = GET_CHAR(amxd_object_get_param_value(file, "PreScript"), NULL);
+    script = GET_CHAR(amxd_object_get_param_value(file, "PreHookScript"), NULL);
     if(script && *script) {
         periodicfileupload_preupload_cb(amxd_object_get_name(file, AMXD_OBJECT_NAMED), periodicfileupload_exec_script_cb, (void*) script);
     }
-    script = GET_CHAR(amxd_object_get_param_value(file, "PostScript"), NULL);
+    script = GET_CHAR(amxd_object_get_param_value(file, "PostHookScript"), NULL);
     if(script && *script) {
         periodicfileupload_postupload_cb(amxd_object_get_name(file, AMXD_OBJECT_NAMED), periodicfileupload_exec_script_cb, (void*) script);
     }
     periodicfileupload_start(amxd_object_get_name(file, AMXD_OBJECT_NAMED));
 }
 
-amxd_status_t _dm_file_destroyed(amxd_object_t* object,
-                                 UNUSED amxd_param_t* param,
-                                 amxd_action_t reason,
-                                 UNUSED const amxc_var_t* const args,
-                                 amxc_var_t* const retval,
-                                 UNUSED void* priv) {
+amxd_status_t _dm_transfer_destroyed(amxd_object_t* object,
+                                     UNUSED amxd_param_t* param,
+                                     amxd_action_t reason,
+                                     UNUSED const amxc_var_t* const args,
+                                     amxc_var_t* const retval,
+                                     UNUSED void* priv) {
     amxd_status_t status = amxd_status_ok;
 
     if(reason != action_object_destroy) {
         status = amxd_status_function_not_implemented;
         goto leave;
     }
-    SAH_TRACEZ_NOTICE(ME, "File %s has been removed", amxd_object_get_name(object, AMXD_OBJECT_NAMED));
+    SAH_TRACEZ_NOTICE(ME, "Transfer %s has been removed", amxd_object_get_name(object, AMXD_OBJECT_NAMED));
     periodicfileupload_deregister_file(amxd_object_get_name(object, AMXD_OBJECT_NAMED));
     amxc_var_clean(retval);
 leave:
