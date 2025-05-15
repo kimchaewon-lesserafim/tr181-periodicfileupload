@@ -314,6 +314,7 @@ static void pfu_http_request(pfu_file_t* file, pfu_profile_t* profile, amxc_var_
         pfu_http_request_https(req, http_dm);
     }
     pfu_http_request_add_custom_headers(req, profile, dm);
+    ftx_request_set_ipversion(req, GET_INT32(http_dm, "IPVersion"));
     ftx_request_set_target_file(req, file->file_url);
     ftx_request_set_data(req, profile);
     when_failed_trace(ftx_request_send(req), error, ERROR, "Failed to send the request");

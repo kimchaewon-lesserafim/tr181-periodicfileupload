@@ -208,6 +208,17 @@
                 }
 
                 /*
+                 * IP Protocol Version (e.g. 4 for IPv4 and 6 for IPv6).
+                 * A value of -1 indicates this criterion is not used for matching.
+                 * The valid values are : -1, 4, 6.
+                 * @version 2.20
+                 */
+                %persistent int32 IPVersion {
+                    on action validate call check_enum [-1, 4, 6];
+                    default -1;
+                }
+
+                /*
                  * Comma-separated list of strings. Indicates the HTTP Compression mechanism(s) supported by this Device for the purposes of transferring the data.
                  * Each list item is an enumeration of:
                  *  - GZIP (As defined in [Section 3.5/RFC2616])
