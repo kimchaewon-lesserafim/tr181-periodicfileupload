@@ -6,10 +6,13 @@
                 parameter FilePath = "/tmp/faults.tar";
                 parameter PreHookScript = "pre_faults.sh";
                 parameter PostHookScript = "post_faults.sh";
-                parameter ProfileReferences = "FileTransfer.Profile.1";
-                parameter UploadInterval = 20;
+                parameter ProfileReference = "FileTransfer.Profile.1";
                 object Policy {
                     parameter Name = "Strict";
+                }
+                object PeriodicUpload {
+                    parameter TimeReference = "2025-06-20T04:00:00Z";
+                    parameter Interval = 20;
                 }
             }
         }

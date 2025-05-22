@@ -5,7 +5,6 @@
                 parameter Enable = 0;
                 parameter Name = "StubProfile";
                 parameter Protocol = "HTTP";
-                parameter TimeReference = "2025-06-20T04:00:00Z";
                 object HTTP {
                     parameter URL = "http://127.0.0.1/";
                 }

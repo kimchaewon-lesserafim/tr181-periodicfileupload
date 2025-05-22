@@ -22,6 +22,15 @@
          */
         %read-only csv_string SupportedProtocols = "HTTP,HTTPS";
 
+        /*
+         * Comma-separated list of strings. Indicates the transfer types that are supported.
+         * Each list item is an enumeration of:
+         *  - OnDemandUpload
+         *  - PeriodicUpload
+         * @version 2.20
+         */
+        %read-only csv_string TypesSupported = "OnDemandUpload,PeriodicUpload";
+
         %persistent csv_string SupportedPolicies = "Strict";
 
         /*
@@ -133,18 +142,6 @@
             }
 
             /*
-             * An absolute time reference in UTC to determine when the file will be transmitted. Each file upload interval MUST complete at this reference time plus or minus an integer multiple of UploadInterval, unless unable to due to higher prioritized operations.
-             * TimeReference is used only to set the “phase” of the file upload intervals. The actual value of TimeReference can be arbitrarily far into the past or future.
-             * If TimeReference is changed while periodic file upload is enabled, the first file upload interval begins immediately.
-             * The Unknown Time value as defined in [TR-106] indicates that no particular time reference is specified. That is, the Device MAY locally choose the time reference, and is required only to adhere to the specified file upload intervals.
-             * If absolute time is not available to the Device, its file upload interval behavior MUST be the same as if the TimeReference parameter was set to the Unknown Time value.
-             * For example, if UploadInterval is 86400 (a day) and if TimeReference is set to UTC midnight on some day (in the past, present, or future) then the Device will upload its file(s) at midnight every 24 hours.
-             * Note that, if TimeReference is set to a time other than the Unknown Time, the first file upload interval (which has to begin immediately) will almost certainly be shorter than UploadInterval). This is why TimeReference is defined in terms of when file upload intervals complete rather than start.
-             * @version 2.19
-             */
-            %persistent datetime TimeReference = "1970-01-01T00:00:00Z";
-
-            /*
              * This object defines the HTTP/HTTPS transport properties for a periodic file upload profile. This object is used when the Protocol parameter has a value of HTTP.
              * For authentication purposes the Device MUST support HTTP Basic and Digest Access Authentication as defined in [RFC7617] and [RFC7616].
              * @version 2.19
@@ -188,7 +185,7 @@
                 %persistent string Certicate {
                     default "";
                     on action validate call check_maximum_length 256;
-                    on action validate call csv_values_matches_regexp "^(Device\.${global_vendor_prefix_})?FileTransfer\.CertificateSupported\.([^\.]*|\[.*\])+\.?$";
+                    on action validate call matches_regexp "^(Device\.${global_vendor_prefix_})?FileTransfer\.CertificateSupported\.([^\.]*|\[.*\])+\.?$";
                     on action validate call check_is_object_ref  { "'Device.${global_vendor_prefix_}FileTransfer.'" = "FileTransfer." };
                     on action write call set_object_ref;
                     on action destroy call destroy_object_ref;
@@ -201,7 +198,7 @@
                 %persistent string CABundle {
                     default "";
                     on action validate call check_maximum_length 256;
-                    on action validate call csv_values_matches_regexp "^(Device\.${global_vendor_prefix_})?FileTransfer\.CABundleSupported\.([^\.]*|\[.*\])+\.?$";
+                    on action validate call matches_regexp "^(Device\.${global_vendor_prefix_})?FileTransfer\.CABundleSupported\.([^\.]*|\[.*\])+\.?$";
                     on action validate call check_is_object_ref  { "'Device.${global_vendor_prefix_}FileTransfer.'" = "FileTransfer." };
                     on action write call set_object_ref;
                     on action destroy call destroy_object_ref;

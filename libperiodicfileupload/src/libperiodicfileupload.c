@@ -75,7 +75,7 @@
 static amxc_llist_t* _files = NULL;
 static amxo_parser_t* _parser = NULL;
 
-static inline amxb_bus_ctx_t* get_periodicfileupload_bus(void) {
+inline amxb_bus_ctx_t* get_periodicfileupload_bus(void) {
     return amxb_be_who_has("FileTransfer.");
 }
 
@@ -108,27 +108,27 @@ exit:
     return found_file;
 }
 
-static void get_profile_dm(pfu_profile_t* profile, amxc_var_t* ret) {
+static void get_profile_dm(pfu_file_t* file, amxc_var_t* ret) {
     int rv;
     amxc_string_t dotted_path;
 
     amxc_string_init(&dotted_path, 0);
-    when_null(profile, exit);
-    when_str_empty(profile->name, exit);
+    when_null(file, exit);
+    when_str_empty(file->profile_path, exit);
     when_null(ret, exit);
-    when_null_trace(get_periodicfileupload_bus(), exit, ERROR, "Error while fetching %s dm. Has the library been init correctly?", profile->name);
-    amxc_string_setf(&dotted_path, "%s.", profile->name);
+    when_null_trace(get_periodicfileupload_bus(), exit, ERROR, "Error while fetching %s dm. Has the library been init correctly?", file->profile_path);
+    amxc_string_setf(&dotted_path, "%s.", file->profile_path);
     rv = amxb_get(get_periodicfileupload_bus(), amxc_string_get(&dotted_path, 0), 3, ret, 1);
     switch(rv) {
     case amxd_status_ok:
-        profile->status = (GET_BOOL(amxc_var_get_pathf(ret, AMXC_VAR_FLAG_DEFAULT, "0.'%s.'.", profile->name), "Enable") ?
-                           pfu_profile_status_ok : pfu_profile_status_disabled);
+        file->status = (GET_BOOL(amxc_var_get_pathf(ret, AMXC_VAR_FLAG_DEFAULT, "0.'%s.'.", file->profile_path), "Enable") ?
+                        pfu_profile_status_ok : pfu_profile_status_disabled);
         break;
     case amxd_status_object_not_found:
-        profile->status = pfu_profile_status_not_found;
+        file->status = pfu_profile_status_not_found;
         break;
     default:
-        profile->status = pfu_profile_status_unknown;
+        file->status = pfu_profile_status_unknown;
         SAH_TRACEZ_ERROR(ME, "Unknown error while fetching DM for %s (%d)", amxc_string_get(&dotted_path, 0), rv);
         break;
     }
@@ -137,241 +137,83 @@ exit:
     return;
 }
 
-static bool pfu_http_response(ftx_request_t* req, void* priv) {
-    pfu_profile_t* profile = (pfu_profile_t*) priv;
-    pfu_file_t* file = NULL;
+static int64_t pfu_time_to_next_interval(pfu_file_t* file) {
+    int64_t time_to_next_interval = -1;
+    amxc_ts_t now;
 
-    when_null(profile, exit);
-    file = profile->parent;
     when_null(file, exit);
-    SAH_TRACEZ_NOTICE(ME, "%s upload ended with code %d: %s", file->file_url, ftx_request_get_error_code(req), ftx_request_get_error_reason(req));
+    when_false(file->interval != 0, exit);
+    amxc_ts_now(&now);
+    time_to_next_interval = (now.sec - file->time_ref.sec) % file->interval;
+    time_to_next_interval = (time_to_next_interval < 0) ? (time_to_next_interval * -1) : (file->interval - time_to_next_interval) % file->interval;
+    time_to_next_interval = (time_to_next_interval == 0) ? file->interval : time_to_next_interval;
+exit:
+    return time_to_next_interval;
+}
+
+static periodicfileupload_cb_status_t pfu_pre_transfer(pfu_file_t* file) {
+    periodicfileupload_cb_status_t status = PFU_CB_ERROR;
+
+    if(file->preupload_cb != NULL) {
+        status = file->preupload_cb(file->id, file->preupload_data);
+        if(status == PFU_CB_DELAY) {
+            goto exit;
+        }
+        when_failed_trace(status, exit, ERROR, "Preupload callback failed (%d)", status);
+    }
+    status = PFU_CB_OK;
+exit:
+    return status;
+}
+
+int pfu_post_transfer(pfu_file_t* file, UNUSED bool successful) {
+    int rv = -1;
+
+    if(file->interval != 0) {
+        amxp_timer_start(file->upload_timer, pfu_time_to_next_interval(file) * 1000);
+    }
     if(file->postupload_cb != NULL) {
         when_failed_trace(file->postupload_cb(file->id, file->postupload_data), exit, ERROR, "Postupload callback failed");
     }
-exit:
-    return true;
-}
-
-static const char* get_amxc_ts_format_string(amxc_ts_t* time) {
-    static char format[256] = {0};
-    struct tm tm = {0};
-
-    format[0] = '\0';
-    when_null(time, exit);
-    amxc_ts_to_tm_utc(time, &tm);
-    sprintf(format, "%04d-%02d-%02d_%02d-%02d-%02d", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
-exit:
-    return format;
-}
-
-static void pfu_http_request_https(ftx_request_t* req, amxc_var_t* http_dm) {
-    int rv = 0;
-    amxc_var_t dm;
-
-    amxc_var_init(&dm);
-    if(!str_empty(GET_CHAR(http_dm, "CABundle"))) {
-        rv = amxb_get(get_periodicfileupload_bus(), GET_CHAR(http_dm, "CABundle"), 0, &dm, 1);
-        if(rv == amxd_status_ok) {
-            ftx_request_set_ca_certificates(req, GETP_CHAR(&dm, "0.0.Certificates"), GETP_CHAR(&dm, "0.0.CADir"));
-        } else {
-            SAH_TRACEZ_ERROR(ME, "Couldn't get CABundle information for %s (%d)", GET_CHAR(http_dm, "CABundle"), rv);
-        }
-    }
-    if(!str_empty(GET_CHAR(http_dm, "Certificate"))) {
-        rv = amxb_get(get_periodicfileupload_bus(), GET_CHAR(http_dm, "Certificate"), 0, &dm, 1);
-        if(rv == amxd_status_ok) {
-            ftx_request_set_client_certificates(req, NULL, GETP_CHAR(&dm, "0.0.ClientCertificate"), GET_CHAR(&dm, "0.0.PrivateKey"));
-        } else {
-            SAH_TRACEZ_ERROR(ME, "Couldn't get Certificate information for %s (%d)", GET_CHAR(http_dm, "Certificate"), rv);
-        }
-
-    }
-    amxc_var_clean(&dm);
-}
-
-static void pfu_http_request_add_custom_headers(ftx_request_t* req, pfu_profile_t* profile, amxc_var_t* dm) {
-    amxc_string_t expected_path;
-
-    amxc_string_init(&expected_path, 0);
-    amxc_string_setf(&expected_path, "%s.HTTP.RequestHeaderParameter.", profile->name);
-    amxc_var_for_each(obj, GETP_ARG(dm, "0.")) {
-        if(strcmp(amxc_var_key(obj), amxc_string_get(&expected_path, 0)) == 0) { // Case for template object
-            continue;
-        }
-        if(strncmp(amxc_var_key(obj), amxc_string_get(&expected_path, 0), amxc_string_text_length(&expected_path)) == 0) {
-            if(str_empty(GET_CHAR(obj, "Name"))) {
-                continue;
-            }
-            if(!str_empty(GET_CHAR(obj, "Value"))) {
-                ftx_request_set_http_header(req, GET_CHAR(obj, "Name"), GET_CHAR(obj, "Value"));
-            } else if(!str_empty(GET_CHAR(obj, "Reference"))) {
-                amxc_var_t ret;
-                int rv;
-
-                amxc_var_init(&ret);
-                rv = amxb_get(get_periodicfileupload_bus(), GET_CHAR(obj, "Reference"), 10, &ret, 1);
-                const amxc_htable_t* htable = amxc_var_constcast(amxc_htable_t, GETP_ARG(&ret, "0.0."));
-                if((htable == NULL) || (amxc_htable_get_first(htable) == NULL) || (amxc_htable_it_get_data(amxc_htable_get_first(htable), amxc_var_t, hit) == NULL)) {
-                    SAH_TRACEZ_ERROR(ME, "Couldn't get the variable value: %s (%d)", GET_CHAR(obj, "Reference"), rv);
-                    amxc_var_clean(&ret);
-                    continue;
-                }
-                char* value = amxc_var_dyncast(cstring_t, amxc_htable_it_get_data(amxc_htable_get_first(htable), amxc_var_t, hit));
-                if(!str_empty(value)) {
-                    ftx_request_set_http_header(req, GET_CHAR(obj, "Name"), value);
-                }
-                free(value);
-                amxc_var_clean(&ret);
-            }
-        }
-    }
-    amxc_string_clean(&expected_path);
-    return;
-}
-
-static int pfu_http_forge_request_url(pfu_file_t* file, pfu_profile_t* profile, amxc_var_t* dm, amxc_string_t* url) {
-    int rv = -1;
-    amxc_ts_t now;
-    amxc_var_t* http_dm = amxc_var_get_pathf(dm, AMXC_VAR_FLAG_DEFAULT, "0.'%s.HTTP.'.", profile->name);
-    amxc_string_t expected_path;
-    uint32_t nb_param = 0;
-
-    amxc_string_init(&expected_path, 0);
-    when_null_trace(http_dm, exit, ERROR, "HTTP dm couldn't be found");
-    when_str_empty_trace(GET_CHAR(http_dm, "URL"), exit, ERROR, "Profile %s has empty URL.", profile->name);
-    amxc_ts_now(&now);
-    amxc_string_setf(url, "%s/%s_%s", GET_CHAR(http_dm, "URL"), get_amxc_ts_format_string(&now), basename(file->file_url));
-    amxc_string_setf(&expected_path, "%s.HTTP.RequestURIParameter.", profile->name);
-    amxc_var_for_each(obj, GETP_ARG(dm, "0.")) {
-        if(strcmp(amxc_var_key(obj), amxc_string_get(&expected_path, 0)) == 0) {         // Case for template object
-            continue;
-        }
-        if(strncmp(amxc_var_key(obj), amxc_string_get(&expected_path, 0), amxc_string_text_length(&expected_path)) == 0) {
-            if(str_empty(GET_CHAR(obj, "Name"))) {
-                continue;
-            }
-            if(!str_empty(GET_CHAR(obj, "Value"))) {
-                if(nb_param == 0) {
-                    amxc_string_appendf(url, "?%s=%s", GET_CHAR(obj, "Name"), GET_CHAR(obj, "Value"));
-                } else {
-                    amxc_string_appendf(url, "&%s=%s", GET_CHAR(obj, "Name"), GET_CHAR(obj, "Value"));
-                }
-                ++nb_param;
-            } else if(!str_empty(GET_CHAR(obj, "Reference"))) {
-                amxc_var_t ret;
-                int get_rv;
-
-                amxc_var_init(&ret);
-                get_rv = amxb_get(get_periodicfileupload_bus(), GET_CHAR(obj, "Reference"), 10, &ret, 1);
-                const amxc_htable_t* htable = amxc_var_constcast(amxc_htable_t, GETP_ARG(&ret, "0.0."));
-                if((htable == NULL) || (amxc_htable_get_first(htable) == NULL) || (amxc_htable_it_get_data(amxc_htable_get_first(htable), amxc_var_t, hit) == NULL)) {
-                    SAH_TRACEZ_ERROR(ME, "Couldn't get the variable value: %s (%d)", GET_CHAR(obj, "Reference"), get_rv);
-                    amxc_var_clean(&ret);
-                    continue;
-                }
-                char* value = amxc_var_dyncast(cstring_t, amxc_htable_it_get_data(amxc_htable_get_first(htable), amxc_var_t, hit));
-                if(!str_empty(value)) {
-                    if(nb_param == 0) {
-                        amxc_string_appendf(url, "?%s=%s", GET_CHAR(obj, "Name"), value);
-                    } else {
-                        amxc_string_appendf(url, "&%s=%s", GET_CHAR(obj, "Name"), value);
-                    }
-                    ++nb_param;
-                }
-                free(value);
-                amxc_var_clean(&ret);
-            }
-        }
-    }
     rv = 0;
 exit:
-    amxc_string_clean(&expected_path);
     return rv;
 }
 
-static void pfu_http_request(pfu_file_t* file, pfu_profile_t* profile, amxc_var_t* dm) {
-    amxc_var_t* http_dm = amxc_var_get_pathf(dm, AMXC_VAR_FLAG_DEFAULT, "0.'%s.HTTP.'.", profile->name);
-    amxc_var_t* profile_dm = amxc_var_get_pathf(dm, AMXC_VAR_FLAG_DEFAULT, "0.'%s.'.", profile->name);
-    ftx_request_t* req = NULL;
-    amxc_string_t url;
 
-    amxc_string_init(&url, 0);
-    when_false_trace(GET_BOOL(profile_dm, "Enable"), error, WARNING, "Profile is disabled. Not uploading file %s", file->file_url);
-    when_failed_trace(ftx_request_new(&req, ftx_request_type_upload, pfu_http_response), error, ERROR, "Couldn't create new HTTP request (libfiletransfer)");
-    when_failed_trace(access(file->file_url, F_OK), error, ERROR, "The file to be uploaded doesn't exist %s", file->file_url);
-    when_failed_trace(pfu_http_forge_request_url(file, profile, dm, &url), error, ERROR, "Error while trying to forge URL for file: %s", file->id);
-    ftx_request_set_url(req, amxc_string_get(&url, 0));
-    if(strcmp(GET_CHAR(http_dm, "Method"), "POST") == 0) {
-        ftx_request_set_upload_method(req, ftx_upload_method_post);
-    } else if(strcmp(GET_CHAR(http_dm, "Method"), "PUT") == 0) {
-        ftx_request_set_upload_method(req, ftx_upload_method_put);
+static int pfu_do_request(pfu_file_t* file) {
+    amxc_var_t dm;
+    amxc_var_t* profile_dm = NULL;
+    int rv = -1;
+
+    when_null(file, exit);
+    amxc_var_init(&dm);
+    get_profile_dm(file, &dm);
+    when_false_trace(file->status == pfu_profile_status_ok, exit, ERROR, "Profile %s is either disable or unavailable (%d)", file->profile_path, file->status);
+    profile_dm = amxc_var_get_pathf(&dm, AMXC_VAR_FLAG_DEFAULT, "0.'%s.'.", file->profile_path);
+    if((strcmp(GET_CHAR(profile_dm, "Protocol"), "HTTP") == 0) ||
+       (strcmp(GET_CHAR(profile_dm, "Protocol"), "HTTPS") == 0)) {
+        pfu_http_request(file, &dm);
     }
-    if(!str_empty(GET_CHAR(http_dm, "Username"))) {
-        // Not sure if any authentication works
-        ftx_request_set_credentials(req, ftx_authentication_any, GET_CHAR(http_dm, "Username"), GET_CHAR(http_dm, "Password"));
-    }
-    if(strcmp(GET_CHAR(profile_dm, "Protocol"), "HTTPS") == 0) {
-        pfu_http_request_https(req, http_dm);
-    }
-    pfu_http_request_add_custom_headers(req, profile, dm);
-    ftx_request_set_ipversion(req, GET_INT32(http_dm, "IPVersion"));
-    ftx_request_set_target_file(req, file->file_url);
-    ftx_request_set_data(req, profile);
-    when_failed_trace(ftx_request_send(req), error, ERROR, "Failed to send the request");
-    amxc_string_clean(&url);
-    return;
-error:
-    amxc_string_clean(&url);
-    ftx_request_delete(&req);
+    rv = 0;
+exit:
+    amxc_var_clean(&dm);
+    return rv;
 }
 
 static void pfu_upload_timer_cb(UNUSED amxp_timer_t* timer, void* priv) {
-    pfu_profile_t* profile = (pfu_profile_t*) priv;
-    pfu_file_t* file = NULL;
+    pfu_file_t* file = (pfu_file_t*) priv;
     amxc_var_t ret;
 
     amxc_var_init(&ret);
-    when_null(profile, exit);
-    file = profile->parent;
     when_null(file, exit);
-    switch(file->policy) {
-    case pfu_policy_strict:
-        get_profile_dm(profile, &ret);
-        when_false_trace(profile->status == pfu_profile_status_ok, exit, ERROR, "Profile %s is either disable or unavailable (%d)", profile->name, profile->status);
-        if(file->preupload_cb != NULL) {
-            periodicfileupload_cb_status_t rv;
-
-            rv = file->preupload_cb(file->id, file->preupload_data);
-            if(rv == PFU_CB_DELAY) {
-                break;
-            }
-            when_failed_trace(rv, exit, ERROR, "Preupload callback failed (%d)", rv);
-        }
-        pfu_http_request(file, profile, &ret);
-        break;
-    default:
-        SAH_TRACEZ_ERROR(ME, "Unknown policy %d", file->policy);
-        break;
+    get_profile_dm(file, &ret);
+    when_false_trace(file->status == pfu_profile_status_ok, exit, ERROR, "Profile %s is either disable or unavailable (%d)", file->profile_path, file->status);
+    if(pfu_pre_transfer(file) == PFU_CB_OK) {
+        pfu_do_request(file);
     }
 exit:
     amxc_var_clean(&ret);
-    return;
-}
-
-static void delete_profile_from_it(amxc_llist_it_t* it) {
-    pfu_profile_t* profile = NULL;
-
-    when_null(it, exit);
-    profile = amxc_container_of(it, pfu_profile_t, lit);
-    when_null(profile, exit);
-    free(profile->name);
-    profile->name = NULL;
-    if(profile->upload_timer != NULL) {
-        amxp_timer_delete(&profile->upload_timer);
-    }
-    profile->parent = NULL;
-    free(profile);
-exit:
     return;
 }
 
@@ -381,7 +223,9 @@ static void delete_file_from_it(amxc_llist_it_t* it) {
     when_null(it, exit);
     file = amxc_container_of(it, pfu_file_t, lit);
     when_null(file, exit);
-    amxc_llist_clean(&file->profiles, delete_profile_from_it);
+    if(file->upload_timer != NULL) {
+        amxp_timer_delete(&file->upload_timer);
+    }
     free(file->file_url);
     file->file_url = NULL;
     free(file->profile_path);
@@ -446,8 +290,8 @@ int periodicfileupload_register_file(const char* id, const char* internal_path, 
     }
     file->profile_path = (file->profile_path != NULL) ? file->profile_path : strdup(profile_path);
     file->interval = DEFAULT_PFU_INTERVAL;
+    amxc_ts_parse(&file->time_ref, DEFAULT_PFU_TIMEREF, strlen(DEFAULT_PFU_TIMEREF));
     file->policy = DEFAULT_PFU_POLICY;
-    amxc_llist_init(&file->profiles);
     rv = 0;
 exit:
     return rv;
@@ -488,15 +332,17 @@ exit:
     return rv;
 }
 
-int periodicfileupload_set_interval(const char* id, uint32_t interval) {
+int periodicfileupload_set_interval(const char* id, uint32_t interval, amxc_ts_t* time_ref) {
     int rv = -1;
     pfu_file_t* file = NULL;
 
     when_str_empty_trace(id, exit, ERROR, "id argument (%p) cannot be null or empty", id);
-    when_true_trace(interval == 0, exit, ERROR, "interval argument cannot be 0");
     file = get_file_by_id(id);
     when_null_trace(file, exit, ERROR, "Cannot find ID (%s). Has it been registered already?", id);
     file->interval = interval;
+    if(time_ref != NULL) {
+        memcpy(&file->time_ref, time_ref, sizeof(*time_ref));
+    }
     rv = 0;
 exit:
     return rv;
@@ -505,52 +351,24 @@ exit:
 int periodicfileupload_start(const char* id) {
     int rv = -1;
     pfu_file_t* file = NULL;
-    amxc_var_t profiles;
-    uint32_t started = 0;
+    amxc_var_t profile_dm;
 
-    amxc_var_init(&profiles);
+    amxc_var_init(&profile_dm);
     when_str_empty_trace(id, exit, ERROR, "id argument (%p) cannot be null or empty", id);
     file = get_file_by_id(id);
     when_null_trace(file, exit, ERROR, "Cannot find ID (%s). Has it been registered already?", id);
-    when_true_trace(amxc_llist_size(&file->profiles) > 0, exit, ERROR, "id (%s) is already started", id);
-    amxc_var_set(csv_string_t, &profiles, file->profile_path);
-    when_failed_trace(amxc_var_cast(&profiles, AMXC_VAR_ID_LIST), exit, ERROR, "Profile path is in the wrong format (%s)", file->profile_path);
-    for(uint32_t i = 0; i < amxc_llist_size(amxc_var_constcast(amxc_llist_t, &profiles)); ++i) {
-        pfu_profile_t* profile = NULL;
-        int64_t time_to_next_interval = 0;
-        const amxc_ts_t* time_reference = NULL;
-        amxc_ts_t now;
-        amxc_var_t ret;
-
-        amxc_var_init(&ret);
-        profile = calloc(1, sizeof(pfu_profile_t));
-        when_null_trace(profile, clean_profile, ERROR, "Couldn't allocate memory for new profile (%s)", GETI_CHAR(&profiles, i));
-        amxc_llist_it_init(&profile->lit);
-        amxc_llist_append(&file->profiles, &profile->lit);
-        profile->name = strdup(GETI_CHAR(&profiles, i));
-        profile->parent = file;
-        amxp_timer_new(&profile->upload_timer, pfu_upload_timer_cb, profile);
-        amxp_timer_set_interval(profile->upload_timer, file->interval * 1000);
-        get_profile_dm(profile, &ret);
-        when_false_trace(profile->status == pfu_profile_status_ok, clean_profile, WARNING, "Skip this profile %s (%d)", profile->name, profile->status);
-        when_null_trace(amxc_var_get_pathf(&ret, AMXC_VAR_FLAG_DEFAULT, "0.'%s.'.TimeReference", profile->name), clean_profile, ERROR, "Can't find TimeReference in amxc_var_t");
-        time_reference = amxc_var_constcast(amxc_ts_t, amxc_var_get_pathf(&ret, AMXC_VAR_FLAG_DEFAULT, "0.'%s.'.TimeReference", profile->name));
-        amxc_ts_now(&now);
-        time_to_next_interval = (now.sec - time_reference->sec) % file->interval;
-        time_to_next_interval = (time_to_next_interval < 0) ? (time_to_next_interval * -1) : (file->interval - time_to_next_interval) % file->interval;
-        amxp_timer_start(profile->upload_timer, time_to_next_interval * 1000);
-        ++started;
-clean_profile:
-        amxc_var_clean(&ret);
-    }
-    if(started == 0) {
-        amxc_llist_clean(&file->profiles, delete_profile_from_it);
-        SAH_TRACEZ_ERROR(ME, "None of the profiles are valid");
-        goto exit;
+    when_not_null_trace(file->upload_timer, exit, ERROR, "id (%s) is already started", id);
+    get_profile_dm(file, &profile_dm);
+    when_false_trace(file->status == pfu_profile_status_ok, exit, WARNING, "Skip this profile %s (%d)", file->profile_path, file->status);
+    if(file->interval != 0) {
+        amxp_timer_new(&file->upload_timer, pfu_upload_timer_cb, file);
+        amxp_timer_start(file->upload_timer, pfu_time_to_next_interval(file) * 1000);
+    } else {
+        pfu_upload_timer_cb(NULL, file);
     }
     rv = 0;
 exit:
-    amxc_var_clean(&profiles);
+    amxc_var_clean(&profile_dm);
     return rv;
 }
 
@@ -561,9 +379,8 @@ int periodicfileupload_stop(const char* id) {
     when_str_empty_trace(id, exit, ERROR, "id %p cannot be NULL or empty", id);
     file = get_file_by_id(id);
     when_null_trace(file, exit, ERROR, "Cannot find on going file for id (%s)", id);
-    when_false_trace(amxc_llist_size(&file->profiles), exit, ERROR, "Cannot stop this file. The file probably wasn't started");
-    amxc_llist_clean(&file->profiles, delete_profile_from_it);
-    amxc_llist_init(&file->profiles);
+    when_null_trace(file->upload_timer, exit, ERROR, "Cannot stop this file. The file probably wasn't started");
+    amxp_timer_delete(&file->upload_timer);
     rv = 0;
 exit:
     return rv;
@@ -622,5 +439,18 @@ periodicfileupload_cb_status_t periodicfileupload_exec_script_cb(const char* id,
 exit:
     amxc_string_clean(&script_fullpath);
     free(script_realpath);
+    return rv;
+}
+
+int periodicfileupload_perform_delayed_transfer(const char* id) {
+    int rv = -1;
+    pfu_file_t* file = NULL;
+
+    when_str_empty_trace(id, exit, ERROR, "id %p cannot be NULL or empty", id);
+    file = get_file_by_id(id);
+    when_null_trace(file, exit, ERROR, "Cannot find on going file for id (%s)", id);
+    pfu_do_request(file);
+    rv = 0;
+exit:
     return rv;
 }
