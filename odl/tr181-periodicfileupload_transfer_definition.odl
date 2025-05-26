@@ -36,6 +36,21 @@
              */
             %persistent bool Enable = false;
 
+            /* Indicates the status of the Transfer instances.
+             * enum ["Idle", "Creating", "Uploading", "Success", "Error"]
+             * The following sequences will be implemented when an transfer occurred:
+             * Idle → Uploading → Success → Idle
+             * Idle → Uploading → Error → Idle
+             * Idle → Creating → Error → Idle
+             * Idle → Creating → Uploading → Success → Idle
+             * Idle → Creating → Uploading → Error → Idle
+             * @version 2.20
+             */
+            %persistent %read-only string Status {
+                default "Idle";
+                on action validate call check_enum [ "Idle", "Creating", "Uploading", "Success", "Error" ];
+            }
+
             /*
              * The value MUST be a member of the list reported by the FileTransfer.TypesSupported parameter.
              * Transfer type being used.
@@ -159,5 +174,10 @@
     on event "dm:instance-added" call dm_transfer_added
         filter 'path matches "^FileTransfer\.Transfer\.$"';
     on event "dm:object-changed" call dm_transfer_changed
-        filter 'path matches "^FileTransfer\.Transfer\.[0-9]+\.$"';
+        filter 'path matches "^FileTransfer\.Transfer\.[0-9]+\.$" &&
+                !contains("parameters.Status")';
+    on event "dm:object-changed" call dm_transfer_status_done
+        filter 'path matches "^FileTransfer\.Transfer\.[0-9]+\.$" &&
+                (parameters.Status.to == "Success" ||
+                parameters.Status.to == "Error")';
 }

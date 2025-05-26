@@ -167,6 +167,18 @@ int periodicfileupload_set_policy(const char* id, const char* policy);
  */
 int periodicfileupload_set_interval(const char* id, uint32_t interval, amxc_ts_t* time_ref);
 
+typedef void (* periodicfileupload_transfer_cb_t)(const amxc_var_t* const status, void* const priv);
+
+typedef enum periodicfileupload_state_e {
+    pfu_state_idle = 0,
+    pfu_state_creating,
+    pfu_state_uploading,
+    pfu_state_success,
+    pfu_state_error,
+} periodicfileupload_state_t;
+
+void periodicfileupload_set_transfer_cb(const char* id, periodicfileupload_transfer_cb_t callback, void* priv);
+
 /**
  * @brief
  * Start to periodically upload the file.

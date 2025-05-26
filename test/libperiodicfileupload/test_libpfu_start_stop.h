@@ -68,5 +68,6 @@ int test_teardown(void** state);
 
 void test_can_start_libpfu(void** state);
 void test_libpfu_upload_timer(void** state);
+void test_libpfu_transfer_cb(void** state);
 
 #endif // __TEST_LIBPFU_START_STOP_H__

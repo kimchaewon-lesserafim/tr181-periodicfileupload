@@ -57,6 +57,7 @@
 #include <amxc/amxc_macros.h>
 #include <amxp/amxp.h>
 #include <amxd/amxd_dm.h>
+#include <amxd/amxd_transaction.h>
 #include <amxb/amxb.h>
 #include <amxo/amxo.h>
 #include "tr181-periodicfileupload.h"
@@ -64,23 +65,56 @@
 
 #define ME "periodic-upload"
 
+static const char* get_libpfu_state_mnemo(uint32_t state) {
+    const char* mnemo[] = {"Idle", "Creating", "Uploading", "Success", "Error"};
+
+    if(state >= (sizeof(mnemo) / sizeof(const char*))) {
+        return "Error";
+    }
+    return mnemo[state];
+}
+
+static void transfer_cb(const amxc_var_t* const data, void* const priv) {
+    amxd_object_t* transfer = (amxd_object_t*) priv;
+    amxd_object_t* periodicupload = NULL;
+    amxd_trans_t trans;
+
+    when_null(transfer, exit);
+    when_null(data, exit);
+    amxd_trans_init(&trans);
+    amxd_trans_select_object(&trans, transfer);
+    amxd_trans_set_attr(&trans, amxd_tattr_change_ro, true);
+    amxd_trans_set_cstring_t(&trans, "Status", get_libpfu_state_mnemo(GET_UINT32(data, "State")));
+    if(GET_ARG(data, "NextTransfer") != NULL) {
+        periodicupload = amxd_object_findf(transfer, "PeriodicUpload");
+        amxd_trans_select_object(&trans, periodicupload);
+        amxd_trans_set_cstring_t(&trans, "NextTransferDate", GET_CHAR(data, "NextTransfer"));
+    }
+    amxd_trans_apply(&trans, periodic_fupload_get_dm());
+    amxd_trans_clean(&trans);
+exit:
+    return;
+}
+
 static void register_periodic_transfer(amxd_object_t* instance) {
     const char* script = NULL;
+    const char* id = amxd_object_get_name(instance, AMXD_OBJECT_NAMED);
     amxd_object_t* periodicupload_obj = amxd_object_findf(instance, "PeriodicUpload");
 
-    periodicfileupload_register_file(amxd_object_get_name(instance, AMXD_OBJECT_NAMED),
+    periodicfileupload_register_file(id,
                                      GET_CHAR(amxd_object_get_param_value(instance, "FilePath"), NULL),
                                      GET_CHAR(amxd_object_get_param_value(instance, "ProfileReference"), NULL));
-    periodicfileupload_set_interval(amxd_object_get_name(instance, AMXD_OBJECT_NAMED), amxd_object_get_uint32_t(periodicupload_obj, "Interval", NULL), amxd_object_get_amxc_ts_t(periodicupload_obj, "TimeReference", NULL));
+    periodicfileupload_set_interval(id, amxd_object_get_uint32_t(periodicupload_obj, "Interval", NULL), amxd_object_get_amxc_ts_t(periodicupload_obj, "TimeReference", NULL));
     script = GET_CHAR(amxd_object_get_param_value(instance, "PreHookScript"), NULL);
     if(script && *script) {
-        periodicfileupload_preupload_cb(amxd_object_get_name(instance, AMXD_OBJECT_NAMED), periodicfileupload_exec_script_cb, (void*) script);
+        periodicfileupload_preupload_cb(id, periodicfileupload_exec_script_cb, (void*) script);
     }
     script = GET_CHAR(amxd_object_get_param_value(instance, "PostHookScript"), NULL);
     if(script && *script) {
-        periodicfileupload_postupload_cb(amxd_object_get_name(instance, AMXD_OBJECT_NAMED), periodicfileupload_exec_script_cb, (void*) script);
+        periodicfileupload_postupload_cb(id, periodicfileupload_exec_script_cb, (void*) script);
     }
-    periodicfileupload_start(amxd_object_get_name(instance, AMXD_OBJECT_NAMED));
+    periodicfileupload_set_transfer_cb(id, transfer_cb, instance);
+    periodicfileupload_start(id);
 }
 
 void _dm_transfer_added(UNUSED const char* const sig_name,
@@ -117,6 +151,20 @@ void _dm_transfer_changed(UNUSED const char* const sig_name,
     if(strcmp(GET_CHAR(amxd_object_get_param_value(file, "Type"), NULL), "PeriodicUpload") == 0) {
         register_periodic_transfer(file);
     }
+}
+
+void _dm_transfer_status_done(UNUSED const char* const sig_name,
+                              const amxc_var_t* const data,
+                              UNUSED void* const priv) {
+    amxd_object_t* file = amxd_dm_signal_get_object(periodic_fupload_get_dm(), data);
+    amxd_trans_t trans;
+
+    amxd_trans_init(&trans);
+    amxd_trans_select_object(&trans, file);
+    amxd_trans_set_attr(&trans, amxd_tattr_change_ro, true);
+    amxd_trans_set_cstring_t(&trans, "Status", "Idle");
+    amxd_trans_apply(&trans, periodic_fupload_get_dm());
+    amxd_trans_clean(&trans);
 }
 
 amxd_status_t _dm_transfer_destroyed(amxd_object_t* object,

@@ -71,6 +71,7 @@ int main(void) {
     const struct CMUnitTest tests[] = {
         cmocka_unit_test(test_can_start_libpfu),
         cmocka_unit_test(test_libpfu_upload_timer),
+        cmocka_unit_test(test_libpfu_transfer_cb),
     };
     return cmocka_run_group_tests(tests, test_setup, test_teardown);
 }

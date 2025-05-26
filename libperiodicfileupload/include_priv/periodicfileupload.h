@@ -78,6 +78,7 @@ typedef enum pfu_profile_status_e {
     pfu_profile_status_not_found,
     pfu_profile_status_unknown
 } pfu_profile_status_t;
+
 typedef struct pfu_file_s {
     char* id;
     char* file_url;
@@ -90,12 +91,14 @@ typedef struct pfu_file_s {
     void* preupload_data;
     periodicfileupload_cb_t postupload_cb;
     void* postupload_data;
+    periodicfileupload_transfer_cb_t transfer_cb;
+    void* transfer_data;
     amxp_timer_t* upload_timer;
     amxc_llist_it_t lit;
 } pfu_file_t;
 
 void pfu_http_request(pfu_file_t* file, amxc_var_t* dm);
-int pfu_post_transfer(pfu_file_t* file, UNUSED bool successful);
+int pfu_post_transfer(pfu_file_t* file, periodicfileupload_state_t state, uint32_t error_code);
 amxb_bus_ctx_t* get_periodicfileupload_bus(void);
 
 #ifdef __cplusplus

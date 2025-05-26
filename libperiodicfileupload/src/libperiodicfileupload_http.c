@@ -74,11 +74,16 @@
 
 static bool pfu_http_response(ftx_request_t* req, void* priv) {
     pfu_file_t* file = (pfu_file_t*) priv;
+    periodicfileupload_state_t state = pfu_state_error;
 
     when_null(file, exit);
-    SAH_TRACEZ_NOTICE(ME, "%s upload ended with code %d: %s", file->file_url, ftx_request_get_error_code(req), ftx_request_get_error_reason(req));
-    pfu_post_transfer(file, (ftx_request_get_error_code(req) == 0));
+    if(ftx_request_get_error_code(req) == 0) {
+        state = pfu_state_success;
+    } else {
+        SAH_TRACEZ_WARNING(ME, "HTTP request ended with: %d (%s)", ftx_request_get_error_code(req), ftx_request_get_error_reason(req));
+    }
 exit:
+    pfu_post_transfer(file, state, ftx_request_get_error_code(req));
     return true;
 }
 
@@ -253,4 +258,5 @@ void pfu_http_request(pfu_file_t* file, amxc_var_t* dm) {
 error:
     amxc_string_clean(&url);
     ftx_request_delete(&req);
+    pfu_post_transfer(file, pfu_state_error, ftx_error_code_invalid_arguments);
 }

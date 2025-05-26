@@ -151,10 +151,52 @@ exit:
     return time_to_next_interval;
 }
 
+static void pfu_file_next_transfer_time_to_str(pfu_file_t* file, char* next_transfer) {
+    amxc_ts_t now;
+
+    memset(next_transfer, 0, 36);
+    when_null(file, exit);
+    when_false(file->interval != 0, exit);
+    amxc_ts_now(&now);
+    now.sec += (amxp_timer_remaining_time(file->upload_timer) / 1000);
+    amxc_ts_format_precision(&now, next_transfer, 36, 0);
+exit:
+    return;
+}
+
+static void pfu_transfer_cb(pfu_file_t* file, periodicfileupload_state_t state, uint32_t error_code) {
+    char next_transfer[36] = {0};
+    amxc_var_t data;
+
+    when_null(file, exit);
+    when_null(file->transfer_cb, exit);
+    amxc_var_init(&data);
+    amxc_var_set_type(&data, AMXC_VAR_ID_HTABLE);
+    pfu_file_next_transfer_time_to_str(file, next_transfer);
+    amxc_var_add_key(uint32_t, &data, "State", state);
+    switch(state) {
+    case pfu_state_error:
+        amxc_var_add_key(uint32_t, &data, "Error", error_code);
+    case pfu_state_idle:
+    case pfu_state_success:
+        if(!str_empty(next_transfer)) {
+            amxc_var_add_key(cstring_t, &data, "NextTransfer", next_transfer);
+        }
+        break;
+    default:
+        break;
+    }
+    amxp_sigmngr_deferred_call(NULL, file->transfer_cb, &data, file->transfer_data);
+    amxc_var_clean(&data);
+exit:
+    return;
+}
+
 static periodicfileupload_cb_status_t pfu_pre_transfer(pfu_file_t* file) {
     periodicfileupload_cb_status_t status = PFU_CB_ERROR;
 
     if(file->preupload_cb != NULL) {
+        pfu_transfer_cb(file, pfu_state_creating, 0);
         status = file->preupload_cb(file->id, file->preupload_data);
         if(status == PFU_CB_DELAY) {
             goto exit;
@@ -163,10 +205,13 @@ static periodicfileupload_cb_status_t pfu_pre_transfer(pfu_file_t* file) {
     }
     status = PFU_CB_OK;
 exit:
+    if(status == PFU_CB_ERROR) {
+        pfu_transfer_cb(file, pfu_state_error, ftx_error_code_internal_error);
+    }
     return status;
 }
 
-int pfu_post_transfer(pfu_file_t* file, UNUSED bool successful) {
+int pfu_post_transfer(pfu_file_t* file, periodicfileupload_state_t state, uint32_t error_code) {
     int rv = -1;
 
     if(file->interval != 0) {
@@ -175,6 +220,7 @@ int pfu_post_transfer(pfu_file_t* file, UNUSED bool successful) {
     if(file->postupload_cb != NULL) {
         when_failed_trace(file->postupload_cb(file->id, file->postupload_data), exit, ERROR, "Postupload callback failed");
     }
+    pfu_transfer_cb(file, state, error_code);
     rv = 0;
 exit:
     return rv;
@@ -191,6 +237,7 @@ static int pfu_do_request(pfu_file_t* file) {
     get_profile_dm(file, &dm);
     when_false_trace(file->status == pfu_profile_status_ok, exit, ERROR, "Profile %s is either disable or unavailable (%d)", file->profile_path, file->status);
     profile_dm = amxc_var_get_pathf(&dm, AMXC_VAR_FLAG_DEFAULT, "0.'%s.'.", file->profile_path);
+    pfu_transfer_cb(file, pfu_state_uploading, 0);
     if((strcmp(GET_CHAR(profile_dm, "Protocol"), "HTTP") == 0) ||
        (strcmp(GET_CHAR(profile_dm, "Protocol"), "HTTPS") == 0)) {
         pfu_http_request(file, &dm);
@@ -363,6 +410,7 @@ int periodicfileupload_start(const char* id) {
     if(file->interval != 0) {
         amxp_timer_new(&file->upload_timer, pfu_upload_timer_cb, file);
         amxp_timer_start(file->upload_timer, pfu_time_to_next_interval(file) * 1000);
+        pfu_transfer_cb(file, pfu_state_idle, 0);
     } else {
         pfu_upload_timer_cb(NULL, file);
     }
@@ -406,6 +454,18 @@ void periodicfileupload_postupload_cb(const char* id, periodicfileupload_cb_t ca
     when_null_trace(file, exit, ERROR, "Cannot find on going file for id (%s)", id);
     file->postupload_cb = callback;
     file->postupload_data = priv;
+exit:
+    return;
+}
+
+void periodicfileupload_set_transfer_cb(const char* id, periodicfileupload_transfer_cb_t callback, void* priv) {
+    pfu_file_t* file = NULL;
+
+    when_str_empty_trace(id, exit, ERROR, "id %p cannot be NULL or empty", id);
+    file = get_file_by_id(id);
+    when_null_trace(file, exit, ERROR, "Cannot find on going file for id (%s)", id);
+    file->transfer_cb = callback;
+    file->transfer_data = priv;
 exit:
     return;
 }
