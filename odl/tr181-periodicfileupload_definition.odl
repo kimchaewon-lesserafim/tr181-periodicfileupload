@@ -31,8 +31,6 @@
          */
         %read-only csv_string TypesSupported = "OnDemandUpload,PeriodicUpload";
 
-        %persistent csv_string SupportedPolicies = "Strict";
-
         /*
          * This table stores information about a group of Certificate Authorities (CAs).
          * A CA is a trusted entity that issues digital certificates used to verify the identity of servers, clients, or other entities in secure communication protocols like TLS.

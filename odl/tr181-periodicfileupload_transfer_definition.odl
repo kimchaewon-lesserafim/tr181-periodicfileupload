@@ -149,23 +149,6 @@
                  */
                 %read-only datetime NextTransferDate = "1970-01-01T00:00:00Z";
             }
-
-            %persistent object Policy {
-                /*
-                 * The value MUST be a member of the list reported by the SupportedPolicies parameter.
-                 * The value of this parameter represents the policy to be used by the Device when transferring data to the file upload server.
-                 */
-                %persistent string Name {
-                    default "Strict";
-                    on action validate call check_is_in "FileTransfer.SupportedPolicies";
-                }
-
-                /*
-                 * (UNIMPLEMENTED)
-                 * Determines whether the retry policy defined by the Profile should be applied to this file.
-                 */
-                %persistent bool Retry = false;
-            }
         }
     }
 }

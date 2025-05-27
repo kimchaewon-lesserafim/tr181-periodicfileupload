@@ -62,11 +62,7 @@ extern "C" {
 #include <amxc/amxc.h>
 #include <amxp/amxp.h>
 #include <libperiodicfileupload.h>
-typedef enum pfu_policy_e {
-    pfu_policy_strict = 0
-} pfu_policy_t;
 
-#define DEFAULT_PFU_POLICY pfu_policy_strict
 #define DEFAULT_PFU_INTERVAL 0
 #define DEFAULT_PFU_TIMEREF "1970-01-01T00:00:00Z"
 
@@ -85,7 +81,6 @@ typedef struct pfu_file_s {
     char* profile_path;
     uint32_t interval;
     amxc_ts_t time_ref;
-    pfu_policy_t policy;
     pfu_profile_status_t status;
     periodicfileupload_cb_t preupload_cb;
     void* preupload_data;

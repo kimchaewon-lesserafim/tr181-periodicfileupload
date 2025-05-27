@@ -120,15 +120,6 @@ void test_can_start_libpfu(UNUSED void** state) {
     assert_int_equal(periodicfileupload_set_interval("toto", 60, &now), 0);
     amxut_bus_handle_events();
 
-    assert_int_not_equal(periodicfileupload_set_policy(NULL, NULL), 0);
-    assert_int_not_equal(periodicfileupload_set_policy("", NULL), 0);
-    assert_int_not_equal(periodicfileupload_set_policy("tata", NULL), 0);
-    assert_int_not_equal(periodicfileupload_set_policy("tata", ""), 0);
-    assert_int_not_equal(periodicfileupload_set_policy("tata", "no_policy"), 0);
-    assert_int_not_equal(periodicfileupload_set_policy("toto", "no_policy"), 0);
-    assert_int_equal(periodicfileupload_set_policy("toto", "Strict"), 0);
-    amxut_bus_handle_events();
-
     assert_int_not_equal(periodicfileupload_stop(NULL), 0);
     assert_int_not_equal(periodicfileupload_stop(""), 0);
     assert_int_not_equal(periodicfileupload_stop("tata"), 0);
@@ -158,7 +149,6 @@ void test_libpfu_upload_timer(UNUSED void** state) {
 
     assert_int_equal(periodicfileupload_register_file("toto", "toto", "FileTransfer.Profile.1"), 0);
     assert_int_equal(periodicfileupload_set_interval("toto", 60, NULL), 0);
-    assert_int_equal(periodicfileupload_set_policy("toto", "Strict"), 0);
     assert_int_equal(periodicfileupload_start("toto"), 0);
     amxut_timer_go_to_future_ms(61000);
     amxut_bus_handle_events();

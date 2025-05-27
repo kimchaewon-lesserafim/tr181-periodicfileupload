@@ -125,26 +125,6 @@ int periodicfileupload_register_file(const char* id, const char* internal_path, 
 
 /**
  * @brief
- * Set policy to a registered file.
- *
- * The policy will be used while uploading the file.
- *
- * @note
- * Default policy is Strict.
- * The ID must have been successfuly registered with @ref periodicfileupload_register_file
- * The periodic file upload context must have been initialized with @ref periodicfileupload_init
- *
- * @param id a string containing a unique id for the registered file.
- * @param policy a string containing the policy to use. It can be one of:
- *  - Strict (The file will be uploaded precisely each interval)
- *
- * @return
- * -1 if an error occurred. 0 on success
- */
-int periodicfileupload_set_policy(const char* id, const char* policy);
-
-/**
- * @brief
  * Set interval to a registered file.
  *
  * The interval will be used to calculate how frequently the file will be uploaded.
@@ -153,8 +133,6 @@ int periodicfileupload_set_policy(const char* id, const char* policy);
  * Default interval is 86400 (a day)
  * The interval will be used with the TimeReference argument.
  * If the time_ref argument is NULL, "1970-01-01T00:00:00Z" will be used a default.
- * Depending on the selected policy in @ref periodicfileupload_set_policy the file MAY not be uploaded
- * precisely each interval.
  * The ID must have been successfuly registered with @ref periodicfileupload_register_file
  * The periodic file upload context must have been initialized with @ref periodicfileupload_init
  *

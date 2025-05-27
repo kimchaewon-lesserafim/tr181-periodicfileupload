@@ -338,7 +338,6 @@ int periodicfileupload_register_file(const char* id, const char* internal_path, 
     file->profile_path = (file->profile_path != NULL) ? file->profile_path : strdup(profile_path);
     file->interval = DEFAULT_PFU_INTERVAL;
     amxc_ts_parse(&file->time_ref, DEFAULT_PFU_TIMEREF, strlen(DEFAULT_PFU_TIMEREF));
-    file->policy = DEFAULT_PFU_POLICY;
     rv = 0;
 exit:
     return rv;
@@ -354,29 +353,6 @@ void periodicfileupload_deregister_file(const char* id) {
     delete_file_from_it(&file->lit);
 exit:
     return;
-}
-
-int periodicfileupload_set_policy(const char* id, const char* policy) {
-    int rv = -1;
-    pfu_file_t* file = NULL;
-    static const struct {const char* mnemo; pfu_policy_t value;} policy_tab[] = {
-        {"Strict", pfu_policy_strict}
-    };
-
-    when_str_empty_trace(id, exit, ERROR, "id argument (%p) cannot be null or empty", id);
-    when_str_empty_trace(policy, exit, ERROR, "policy argument (%p) cannot be null or empty", policy);
-    file = get_file_by_id(id);
-    when_null_trace(file, exit, ERROR, "Cannot find ID (%s). Has it been registered already?", id);
-    for(uint32_t i = 0; i < STRUCT_ARRAY_SIZE(policy_tab); ++i) {
-        if(strcmp(policy, policy_tab[i].mnemo) == 0) {
-            file->policy = policy_tab[i].value;
-            rv = 0;
-            goto exit;
-        }
-    }
-    SAH_TRACEZ_ERROR(ME, "Unknown policy: %s", policy);
-exit:
-    return rv;
 }
 
 int periodicfileupload_set_interval(const char* id, uint32_t interval, amxc_ts_t* time_ref) {
