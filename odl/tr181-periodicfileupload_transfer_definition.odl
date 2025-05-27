@@ -149,6 +149,19 @@
                  */
                 %read-only datetime NextTransferDate = "1970-01-01T00:00:00Z";
             }
+
+            /*
+             * This object contains parameters specific to the on demand upload.
+             * @version 2.20
+             */
+            %persistent object OnDemandUpload {
+                /*
+                 * Trigger to upload the file.
+                 * When Trigger parameter is set to 1, the upload of the file starts and as soon as the upload is finished (success or error) the parameter is set back to 0.
+                 * @version 2.20
+                 */
+                %persistent bool Trigger = false;
+            }
         }
     }
 }
@@ -163,4 +176,7 @@
         filter 'path matches "^FileTransfer\.Transfer\.[0-9]+\.$" &&
                 (parameters.Status.to == "Success" ||
                 parameters.Status.to == "Error")';
+    on event "dm:object-changed" call dm_transfer_on_demand
+        filter 'path matches "^FileTransfer\.Transfer\.[0-9]+\.OnDemandUpload\.$" &&
+                parameters.Trigger.to == 1';
 }

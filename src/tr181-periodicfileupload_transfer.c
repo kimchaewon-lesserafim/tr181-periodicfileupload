@@ -96,7 +96,7 @@ exit:
     return;
 }
 
-static void register_periodic_transfer(amxd_object_t* instance) {
+static void register_transfer(amxd_object_t* instance) {
     const char* script = NULL;
     const char* id = amxd_object_get_name(instance, AMXD_OBJECT_NAMED);
     amxd_object_t* periodicupload_obj = amxd_object_findf(instance, "PeriodicUpload");
@@ -104,7 +104,10 @@ static void register_periodic_transfer(amxd_object_t* instance) {
     periodicfileupload_register_file(id,
                                      GET_CHAR(amxd_object_get_param_value(instance, "FilePath"), NULL),
                                      GET_CHAR(amxd_object_get_param_value(instance, "ProfileReference"), NULL));
-    periodicfileupload_set_interval(id, amxd_object_get_uint32_t(periodicupload_obj, "Interval", NULL), amxd_object_get_amxc_ts_t(periodicupload_obj, "TimeReference", NULL));
+
+    if(strcmp(GET_CHAR(amxd_object_get_param_value(instance, "Type"), NULL), "PeriodicUpload") == 0) {
+        periodicfileupload_set_interval(id, amxd_object_get_uint32_t(periodicupload_obj, "Interval", NULL), amxd_object_get_amxc_ts_t(periodicupload_obj, "TimeReference", NULL));
+    }
     script = GET_CHAR(amxd_object_get_param_value(instance, "PreHookScript"), NULL);
     if(script && *script) {
         periodicfileupload_preupload_cb(id, periodicfileupload_exec_script_cb, (void*) script);
@@ -129,7 +132,7 @@ void _dm_transfer_added(UNUSED const char* const sig_name,
     }
     SAH_TRACEZ_NOTICE(ME, "New transfer (%s) has been added", amxd_object_get_name(instance, AMXD_OBJECT_NAMED));
     if(strcmp(GET_CHAR(amxd_object_get_param_value(instance, "Type"), NULL), "PeriodicUpload") == 0) {
-        register_periodic_transfer(instance);
+        register_transfer(instance);
     }
 }
 
@@ -149,7 +152,7 @@ void _dm_transfer_changed(UNUSED const char* const sig_name,
         return;
     }
     if(strcmp(GET_CHAR(amxd_object_get_param_value(file, "Type"), NULL), "PeriodicUpload") == 0) {
-        register_periodic_transfer(file);
+        register_transfer(file);
     }
 }
 
@@ -184,4 +187,22 @@ amxd_status_t _dm_transfer_destroyed(amxd_object_t* object,
     amxc_var_clean(retval);
 leave:
     return status;
+}
+
+void _dm_transfer_on_demand(UNUSED const char* const sig_name,
+                            const amxc_var_t* const data,
+                            UNUSED void* const priv) {
+    amxd_object_t* object = amxd_dm_signal_get_object(periodic_fupload_get_dm(), data);
+    amxd_object_t* file = amxd_object_get_parent(object);
+    amxd_trans_t trans;
+
+    if(strcmp(GET_CHAR(amxd_object_get_param_value(file, "Type"), NULL), "OnDemandUpload") != 0) {
+        return;
+    }
+    amxd_trans_init(&trans);
+    amxd_trans_select_object(&trans, object);
+    amxd_trans_set_bool(&trans, "Trigger", false);
+    amxd_trans_apply(&trans, periodic_fupload_get_dm());
+    amxd_trans_clean(&trans);
+    register_transfer(file);
 }
