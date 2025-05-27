@@ -18,9 +18,9 @@
          * Each list item is an enumaration of:
          *  - HTTP (As defined in [RFC9110])
          *  - HTTPS (As defined in [RFC9110])
-         * @version 2.19
+         * @version 2.20
          */
-        %read-only csv_string SupportedProtocols = "HTTP,HTTPS";
+        %read-only csv_string ProtocolsSupported = "HTTP,HTTPS";
 
         /*
          * Comma-separated list of strings. Indicates the transfer types that are supported.
@@ -131,12 +131,12 @@
             }
 
             /*
-             * The value MUST be a member of the list reported by the SupportedProtocols parameter. Protocol being used.
-             * @version 2.19
+             * The value MUST be a member of the list reported by the ProtocolsSupported parameter. Protocol being used.
+             * @version 2.20
              */
             %persistent string Protocol {
                 default "HTTP";
-                on action validate call check_is_in "FileTransfer.SupportedProtocols";
+                on action validate call check_is_in "FileTransfer.ProtocolsSupported";
             }
 
             /*
@@ -219,19 +219,18 @@
                  *  - GZIP (As defined in [Section 3.5/RFC2616])
                  *  - Compress (As defined in [Section 3.5/RFC2616])
                  *  - Deflate (As defined in [Section 3.5/RFC2616])
-                 * @version 2.19
+                 * @version 2.20
                  */
-                %persistent csv_string SupportedCompressions = "None,GZIP,Compress,Deflate";
+                %persistent csv_string CompressionsSupported = "None,GZIP,Compress,Deflate";
 
                 /*
-                 * NOT IMPLEMENTED
                  * The value MUST be a member of the list reported by the CompressionsSupported parameter, or else be None.
                  * The value of this parameter represents the HTTP Compression mechanism to be used by the Device when transferring data to the file upload server.
-                 * @version 2.19
+                 * @version 2.20
                  */
                 %persistent string Compression {
                     default "None";
-                    on action validate call check_is_in "FileTransfer.Profile.{i}.HTTP.SupportedCompressions";
+                    on action validate call check_is_in "FileTransfer.Profile.{i}.HTTP.CompressionsSupported";
                 }
 
                 /*
@@ -239,18 +238,18 @@
                  * Each list item is an enumeration of:
                  *  - POST (As defined in [Section 9.5/RFC2616])
                  *  - PUT (As defined in [Section 9.6/RFC2616])
-                 * @version 2.19
+                 * @version 2.20
                  */
-                %persistent csv_string SupportedMethods = "POST,PUT";
+                %persistent csv_string MethodsSupported = "POST,PUT";
 
                 /*
                  * The value MUST be a member of the list reported by the MethodsSupported parameter.
                  * The value of this parameter represents the HTTP method to be used by the Device when transferring data to the file upload server.
-                 * @version 2.19
+                 * @version 2.20
                  */
                 %persistent string Method {
                     default "POST";
-                    on action validate call check_is_in "FileTransfer.Profile.{i}.HTTP.SupportedMethods";
+                    on action validate call check_is_in "FileTransfer.Profile.{i}.HTTP.MethodsSupported";
                 }
 
                 /*
