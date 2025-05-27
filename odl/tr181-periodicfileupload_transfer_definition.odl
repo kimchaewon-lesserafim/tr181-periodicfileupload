@@ -115,6 +115,36 @@
             }
 
             /*
+             * Time reference in UTC of the last successful transfer.
+             * @version 2.20
+             */
+            %read-only datetime LastSuccess = "1970-01-01T00:00:00Z";
+
+            /*
+             * Time reference in UTC of the last failed transfer.
+             * @version 2.20
+             */
+            %read-only datetime LastFailed = "1970-01-01T00:00:00Z";
+
+            /*
+             * Error code of the last failed transfer.
+             * @version 2.20
+             */
+            %read-only uint32 LastErrorCode = 0;
+
+            /*
+             * Counter of successful transfer
+             * @version 2.20
+             */
+            %read-only uint64 SuccessCount = 0;
+
+            /*
+             * Counter of failed transfer
+             * @version 2.20
+             */
+            %read-only uint64 FailedCount = 0;
+
+            /*
              * This object contains parameters specific to the periodic upload.
              * @version 2.20
              */

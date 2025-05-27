@@ -74,21 +74,46 @@ static const char* get_libpfu_state_mnemo(uint32_t state) {
     return mnemo[state];
 }
 
+static void transfer_stats_transac(amxd_object_t* transfer, const amxc_var_t* const data, amxd_trans_t* trans) {
+    amxc_ts_t now;
+
+    amxc_ts_now(&now);
+    amxd_trans_select_object(trans, transfer);
+    switch(GET_UINT32(data, "State")) {
+    case pfu_state_success:
+        amxd_trans_set_amxc_ts_t(trans, "LastSuccess", &now);
+        amxd_trans_set_uint64_t(trans, "SuccessCount", amxd_object_get_uint64_t(transfer, "SuccessCount", NULL) + 1);
+        break;
+    case pfu_state_error:
+        amxd_trans_set_amxc_ts_t(trans, "LastFailed", &now);
+        amxd_trans_set_uint32_t(trans, "LastErrorCode", GET_UINT32(data, "Error"));
+        amxd_trans_set_uint64_t(trans, "FailedCount", amxd_object_get_uint64_t(transfer, "FailedCount", NULL) + 1);
+        break;
+    default:
+        break;
+    }
+}
+
 static void transfer_cb(const amxc_var_t* const data, void* const priv) {
     amxd_object_t* transfer = (amxd_object_t*) priv;
     amxd_object_t* periodicupload = NULL;
     amxd_trans_t trans;
+    periodicfileupload_state_t state;
 
     when_null(transfer, exit);
     when_null(data, exit);
+    state = GET_UINT32(data, "State");
     amxd_trans_init(&trans);
     amxd_trans_select_object(&trans, transfer);
     amxd_trans_set_attr(&trans, amxd_tattr_change_ro, true);
-    amxd_trans_set_cstring_t(&trans, "Status", get_libpfu_state_mnemo(GET_UINT32(data, "State")));
+    amxd_trans_set_cstring_t(&trans, "Status", get_libpfu_state_mnemo(state));
     if(GET_ARG(data, "NextTransfer") != NULL) {
         periodicupload = amxd_object_findf(transfer, "PeriodicUpload");
         amxd_trans_select_object(&trans, periodicupload);
         amxd_trans_set_cstring_t(&trans, "NextTransferDate", GET_CHAR(data, "NextTransfer"));
+    }
+    if((state == pfu_state_success) || (state == pfu_state_error)) {
+        transfer_stats_transac(transfer, data, &trans);
     }
     amxd_trans_apply(&trans, periodic_fupload_get_dm());
     amxd_trans_clean(&trans);
