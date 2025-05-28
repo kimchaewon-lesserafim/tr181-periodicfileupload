@@ -360,5 +360,48 @@
                 }
             }
         }
+
+        /*
+         * This object contains the success or failure statistics of all upload method.
+         * @version 2.20
+         */
+        %read-only object Stats {
+
+            /*
+             * Counter of successful upload
+             * @version 2.20
+             */
+            %read-only uint64 TotalUploadSuccessful = 0;
+
+            /*
+             * Counter of failed upload
+             * @version 2.20
+             */
+            %read-only uint64 TotalUploadFailed = 0;
+
+            /*
+             * Counter of successful periodic upload
+             * @version 2.20
+             */
+            %read-only uint64 PeriodicUploadSuccessful = 0;
+
+            /*
+             * Counter of failed periodic upload
+             * @version 2.20
+             */
+            %read-only uint64 PeriodicUploadFailed = 0;
+
+            /*
+             * Counter of successful on demand upload
+             * @version 2.20
+             */
+            %read-only uint64 OnDemandUploadSuccessful = 0;
+
+            /*
+             * Counter of failed on demand upload
+             * @version 2.20
+             */
+            %read-only uint64 OnDemandUploadFailed = 0;
+        }
     }
 }

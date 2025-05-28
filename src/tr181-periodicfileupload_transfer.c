@@ -65,6 +65,8 @@
 
 #define ME "periodic-upload"
 
+#define INCR_OBJ_PARAM(obj, param) (amxd_object_get_uint64_t(obj, param, NULL) + 1)
+
 static const char* get_libpfu_state_mnemo(uint32_t state) {
     const char* mnemo[] = {"Idle", "Creating", "Uploading", "Success", "Error"};
 
@@ -76,22 +78,34 @@ static const char* get_libpfu_state_mnemo(uint32_t state) {
 
 static void transfer_stats_transac(amxd_object_t* transfer, const amxc_var_t* const data, amxd_trans_t* trans) {
     amxc_ts_t now;
+    amxd_object_t* stats = amxd_dm_findf(periodic_fupload_get_dm(), "FileTransfer.Stats.");
+    amxc_string_t typedstat;
 
+    amxc_string_init(&typedstat, 0);
     amxc_ts_now(&now);
     amxd_trans_select_object(trans, transfer);
     switch(GET_UINT32(data, "State")) {
     case pfu_state_success:
         amxd_trans_set_amxc_ts_t(trans, "LastSuccess", &now);
-        amxd_trans_set_uint64_t(trans, "SuccessCount", amxd_object_get_uint64_t(transfer, "SuccessCount", NULL) + 1);
+        amxd_trans_set_uint64_t(trans, "SuccessCount", INCR_OBJ_PARAM(transfer, "SuccessCount"));
+        amxd_trans_select_object(trans, stats);
+        amxd_trans_set_uint64_t(trans, "TotalUploadSuccessful", INCR_OBJ_PARAM(stats, "TotalUploadSuccessful"));
+        amxc_string_setf(&typedstat, "%sSuccessful", GET_CHAR(amxd_object_get_param_value(transfer, "Type"), NULL));
+        amxd_trans_set_uint64_t(trans, amxc_string_get(&typedstat, 0), INCR_OBJ_PARAM(stats, amxc_string_get(&typedstat, 0)));
         break;
     case pfu_state_error:
         amxd_trans_set_amxc_ts_t(trans, "LastFailed", &now);
         amxd_trans_set_uint32_t(trans, "LastErrorCode", GET_UINT32(data, "Error"));
-        amxd_trans_set_uint64_t(trans, "FailedCount", amxd_object_get_uint64_t(transfer, "FailedCount", NULL) + 1);
+        amxd_trans_set_uint64_t(trans, "FailedCount", INCR_OBJ_PARAM(transfer, "FailedCount"));
+        amxd_trans_select_object(trans, stats);
+        amxd_trans_set_uint64_t(trans, "TotalUploadFailed", INCR_OBJ_PARAM(stats, "TotalUploadFailed"));
+        amxc_string_setf(&typedstat, "%sFailed", GET_CHAR(amxd_object_get_param_value(transfer, "Type"), NULL));
+        amxd_trans_set_uint64_t(trans, amxc_string_get(&typedstat, 0), INCR_OBJ_PARAM(stats, amxc_string_get(&typedstat, 0)));
         break;
     default:
         break;
     }
+    amxc_string_clean(&typedstat);
 }
 
 static void transfer_cb(const amxc_var_t* const data, void* const priv) {
