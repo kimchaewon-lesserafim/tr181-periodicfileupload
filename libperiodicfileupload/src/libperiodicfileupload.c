@@ -227,7 +227,7 @@ exit:
 }
 
 
-static int pfu_do_request(pfu_file_t* file) {
+int pfu_do_request(pfu_file_t* file, bool is_retrying) {
     amxc_var_t dm;
     amxc_var_t* profile_dm = NULL;
     int rv = -1;
@@ -240,7 +240,7 @@ static int pfu_do_request(pfu_file_t* file) {
     pfu_transfer_cb(file, pfu_state_uploading, 0);
     if((strcmp(GET_CHAR(profile_dm, "Protocol"), "HTTP") == 0) ||
        (strcmp(GET_CHAR(profile_dm, "Protocol"), "HTTPS") == 0)) {
-        pfu_http_request(file, &dm);
+        pfu_http_request(file, &dm, is_retrying);
     }
     rv = 0;
 exit:
@@ -257,7 +257,7 @@ static void pfu_upload_timer_cb(UNUSED amxp_timer_t* timer, void* priv) {
     get_profile_dm(file, &ret);
     when_false_trace(file->status == pfu_profile_status_ok, exit, ERROR, "Profile %s is either disable or unavailable (%d)", file->profile_path, file->status);
     if(pfu_pre_transfer(file) == PFU_CB_OK) {
-        pfu_do_request(file);
+        pfu_do_request(file, false);
     }
 exit:
     amxc_var_clean(&ret);
@@ -270,6 +270,7 @@ static void delete_file_from_it(amxc_llist_it_t* it) {
     when_null(it, exit);
     file = amxc_container_of(it, pfu_file_t, lit);
     when_null(file, exit);
+    amxp_timer_delete(&file->http_retry_timer);
     if(file->upload_timer != NULL) {
         amxp_timer_delete(&file->upload_timer);
     }
@@ -405,6 +406,7 @@ int periodicfileupload_stop(const char* id) {
     when_null_trace(file, exit, ERROR, "Cannot find on going file for id (%s)", id);
     when_null_trace(file->upload_timer, exit, ERROR, "Cannot stop this file. The file probably wasn't started");
     amxp_timer_delete(&file->upload_timer);
+    amxp_timer_delete(&file->http_retry_timer);
     rv = 0;
 exit:
     return rv;
@@ -485,7 +487,7 @@ int periodicfileupload_perform_delayed_transfer(const char* id) {
     when_str_empty_trace(id, exit, ERROR, "id %p cannot be NULL or empty", id);
     file = get_file_by_id(id);
     when_null_trace(file, exit, ERROR, "Cannot find on going file for id (%s)", id);
-    pfu_do_request(file);
+    pfu_do_request(file, false);
     rv = 0;
 exit:
     return rv;

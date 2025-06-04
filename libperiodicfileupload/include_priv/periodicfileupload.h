@@ -89,12 +89,17 @@ typedef struct pfu_file_s {
     periodicfileupload_transfer_cb_t transfer_cb;
     void* transfer_data;
     amxp_timer_t* upload_timer;
+    uint32_t http_nb_retry;
+    uint32_t http_retry_wait_time;
+    uint32_t http_retry_time_multiplier;
+    amxp_timer_t* http_retry_timer;
     amxc_llist_it_t lit;
 } pfu_file_t;
 
-void pfu_http_request(pfu_file_t* file, amxc_var_t* dm);
+void pfu_http_request(pfu_file_t* file, amxc_var_t* dm, bool is_retrying);
 int pfu_post_transfer(pfu_file_t* file, periodicfileupload_state_t state, uint32_t error_code);
 amxb_bus_ctx_t* get_periodicfileupload_bus(void);
+int pfu_do_request(pfu_file_t* file, bool is_retrying);
 
 #ifdef __cplusplus
 }

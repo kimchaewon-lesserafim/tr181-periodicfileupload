@@ -72,6 +72,13 @@
 #define ME "libperiodicup"
 #define str_empty(str) (str == NULL || str[0] == '\0')
 
+static void pfu_http_retry_request(UNUSED amxp_timer_t* timer, void* priv) {
+    pfu_file_t* file = (pfu_file_t*) priv;
+
+    SAH_TRACEZ_NOTICE(ME, "Retry for file %s", file->id);
+    pfu_do_request(file, true);
+}
+
 static bool pfu_http_response(ftx_request_t* req, void* priv) {
     pfu_file_t* file = (pfu_file_t*) priv;
     periodicfileupload_state_t state = pfu_state_error;
@@ -79,11 +86,22 @@ static bool pfu_http_response(ftx_request_t* req, void* priv) {
     when_null(file, exit);
     if(ftx_request_get_error_code(req) == 0) {
         state = pfu_state_success;
+        amxp_timer_delete(&file->http_retry_timer);
     } else {
+        if(file->http_retry_timer != NULL) {
+            amxp_timer_start(file->http_retry_timer, file->http_retry_wait_time * file->http_retry_time_multiplier);
+            if(file->http_nb_retry < 10) {
+                ++file->http_nb_retry;
+                file->http_retry_wait_time *= 2;
+            }
+        }
         SAH_TRACEZ_WARNING(ME, "HTTP request ended with: %d (%s)", ftx_request_get_error_code(req), ftx_request_get_error_reason(req));
     }
 exit:
-    pfu_post_transfer(file, state, ftx_request_get_error_code(req));
+    if((ftx_request_get_error_code(req) == 0) || (file->http_retry_timer == NULL)) {
+        pfu_post_transfer(file, state, ftx_request_get_error_code(req));
+    }
+    ftx_request_delete(&req);
     return true;
 }
 
@@ -224,7 +242,17 @@ exit:
     return rv;
 }
 
-void pfu_http_request(pfu_file_t* file, amxc_var_t* dm) {
+static void pfu_http_request_init_retry(pfu_file_t* file, amxc_var_t* http_dm) {
+    when_false(GET_BOOL(http_dm, "RetryEnable"), exit);
+    file->http_retry_wait_time = GET_UINT32(http_dm, "RetryMinimumWaitInterval");
+    file->http_retry_time_multiplier = GET_UINT32(http_dm, "RetryIntervalMultiplier");
+    file->http_nb_retry = 0;
+    amxp_timer_new(&file->http_retry_timer, pfu_http_retry_request, file);
+exit:
+    return;
+}
+
+void pfu_http_request(pfu_file_t* file, amxc_var_t* dm, bool is_retrying) {
     amxc_var_t* http_dm = amxc_var_get_pathf(dm, AMXC_VAR_FLAG_DEFAULT, "0.'%s.HTTP.'.", file->profile_path);
     amxc_var_t* profile_dm = amxc_var_get_pathf(dm, AMXC_VAR_FLAG_DEFAULT, "0.'%s.'.", file->profile_path);
     ftx_request_t* req = NULL;
@@ -248,6 +276,9 @@ void pfu_http_request(pfu_file_t* file, amxc_var_t* dm) {
     }
     if(strcmp(GET_CHAR(profile_dm, "Protocol"), "HTTPS") == 0) {
         pfu_http_request_https(req, http_dm);
+    }
+    if(!is_retrying) {
+        pfu_http_request_init_retry(file, http_dm);
     }
     pfu_http_request_add_custom_headers(req, file, dm);
     ftx_request_set_preferred_ipversion(req, GET_INT32(http_dm, "IPVersion"));
