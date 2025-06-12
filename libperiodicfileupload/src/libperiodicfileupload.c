@@ -274,6 +274,10 @@ static void delete_file_from_it(amxc_llist_it_t* it) {
     if(file->upload_timer != NULL) {
         amxp_timer_delete(&file->upload_timer);
     }
+    if(!str_empty(amxc_string_get(file->compressed_name, 0))) {
+        unlink(amxc_string_get(file->compressed_name, 0));
+    }
+    amxc_string_delete(&file->compressed_name);
     free(file->file_url);
     file->file_url = NULL;
     free(file->profile_path);
@@ -407,6 +411,10 @@ int periodicfileupload_stop(const char* id) {
     when_null_trace(file->upload_timer, exit, ERROR, "Cannot stop this file. The file probably wasn't started");
     amxp_timer_delete(&file->upload_timer);
     amxp_timer_delete(&file->http_retry_timer);
+    if(!str_empty(amxc_string_get(file->compressed_name, 0))) {
+        unlink(amxc_string_get(file->compressed_name, 0));
+    }
+    amxc_string_delete(&file->compressed_name);
     rv = 0;
 exit:
     return rv;

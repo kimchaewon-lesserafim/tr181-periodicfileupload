@@ -17,7 +17,7 @@ CFLAGS += -Werror -Wall -Wextra -Wno-attributes\
 
 LDFLAGS += -fkeep-inline-functions -fkeep-static-functions \
 		   $(shell pkg-config --libs cmocka) \
-		   -lamxb -lamxc -lamxd -lamxo -lamxp -lamxm -lamxut -lsahtrace -lfiletransfer
+		   -lamxb -lamxc -lamxd -lamxo -lamxp -lamxm -lamxut -lsahtrace -lfiletransfer -lz
 
 TARGET = run_test
 SOURCES += $(wildcard ./*.c)

@@ -56,6 +56,11 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/stat.h>
+#include <sys/mman.h>
+#include <stdio.h>
 #include <errno.h>
 #include <amxc/amxc.h>
 #include <amxc/amxc_macros.h>
@@ -66,6 +71,7 @@
 #include <debug/sahtrace.h>
 #include <debug/sahtrace_macros.h>
 #include <filetransfer/filetransfer.h>
+#include <zlib.h>
 #include "libperiodicfileupload.h"
 #include "periodicfileupload.h"
 
@@ -87,6 +93,10 @@ static bool pfu_http_response(ftx_request_t* req, void* priv) {
     if(ftx_request_get_error_code(req) == 0) {
         state = pfu_state_success;
         amxp_timer_delete(&file->http_retry_timer);
+        if(!str_empty(amxc_string_get(file->compressed_name, 0))) {
+            unlink(amxc_string_get(file->compressed_name, 0));
+            amxc_string_delete(&file->compressed_name);
+        }
     } else {
         if(file->http_retry_timer != NULL) {
             amxp_timer_start(file->http_retry_timer, file->http_retry_wait_time * file->http_retry_time_multiplier);
@@ -94,6 +104,9 @@ static bool pfu_http_response(ftx_request_t* req, void* priv) {
                 ++file->http_nb_retry;
                 file->http_retry_wait_time *= 2;
             }
+        } else if(!str_empty(amxc_string_get(file->compressed_name, 0))) {
+            unlink(amxc_string_get(file->compressed_name, 0));
+            amxc_string_delete(&file->compressed_name);
         }
         SAH_TRACEZ_WARNING(ME, "HTTP request ended with: %d (%s)", ftx_request_get_error_code(req), ftx_request_get_error_reason(req));
     }
@@ -252,6 +265,135 @@ exit:
     return;
 }
 
+static int pfu_http_do_compress(ftx_request_t* req, pfu_file_t* file) {
+    int fd_in = -1;
+    int fd_out = -1;
+    int rv = -1;
+    struct stat st = {0};
+    void* mapped_file = NULL;
+    void* compressed_buffer = NULL;
+    uLongf compressed_len;
+
+    amxc_string_new(&file->compressed_name, 0);
+    amxc_string_setf(file->compressed_name, "/tmp/%s.Z", basename(file->file_url));
+    fd_in = open(file->file_url, O_RDONLY);
+    when_false_trace(fd_in != -1, exit, ERROR, "Couldn't open file %s", file->file_url);
+    fd_out = open(amxc_string_get(file->compressed_name, 0), O_CREAT | O_RDWR | O_TRUNC, 0644);
+    when_false_trace(fd_out != -1, exit, ERROR, "Couldn't open new file %s", amxc_string_get(file->compressed_name, 0));
+    when_failed(stat(file->file_url, &st), exit);
+    compressed_len = compressBound(st.st_size);
+    when_false_trace((mapped_file = mmap(NULL, st.st_size, PROT_READ, MAP_SHARED, fd_in, 0)) != MAP_FAILED, exit, ERROR, "Couldn't map the file %s", file->file_url);
+    when_null_trace((compressed_buffer = malloc(compressed_len)), exit, ERROR, "Couldn't allocate space for new file of size %lu", compressed_len);
+    when_false_trace(compress((Bytef*) compressed_buffer, &compressed_len, mapped_file, st.st_size) == Z_OK, exit, ERROR, "Error while compress()");
+    when_false_trace(write(fd_out, compressed_buffer, compressed_len) == (ssize_t) compressed_len, exit, ERROR, "Error while writing the compressed file");
+    ftx_request_set_target_file(req, amxc_string_get(file->compressed_name, 0));
+    rv = 0;
+exit:
+    if(rv != 0) {
+        amxc_string_delete(&file->compressed_name);
+    }
+    free(compressed_buffer);
+    munmap(mapped_file, st.st_size);
+    close(fd_in);
+    close(fd_out);
+    return rv;
+}
+
+static int pfu_http_do_deflate(ftx_request_t* req, pfu_file_t* file) {
+    int fd_in = -1;
+    int fd_out = -1;
+    int rv = -1;
+    struct stat st = {0};
+    void* mapped_file = NULL;
+    void* compressed_buffer = NULL;
+    uLongf compressed_len;
+    z_stream ctx = {0};
+
+    amxc_string_new(&file->compressed_name, 0);
+    amxc_string_setf(file->compressed_name, "/tmp/%s.z", basename(file->file_url));
+    fd_in = open(file->file_url, O_RDONLY);
+    when_false_trace(fd_in != -1, exit, ERROR, "Couldn't open file %s", file->file_url);
+    fd_out = open(amxc_string_get(file->compressed_name, 0), O_CREAT | O_RDWR | O_TRUNC, 0644);
+    when_false_trace(fd_out != -1, exit, ERROR, "Couldn't open new file %s", amxc_string_get(file->compressed_name, 0));
+    when_failed(stat(file->file_url, &st), exit);
+    compressed_len = compressBound(st.st_size);
+    when_false_trace((mapped_file = mmap(NULL, st.st_size, PROT_READ, MAP_SHARED, fd_in, 0)) != MAP_FAILED, exit, ERROR, "Couldn't map the file %s", file->file_url);
+    when_null_trace((compressed_buffer = malloc(compressed_len)), exit, ERROR, "Couldn't allocate space for new file of size %lu", compressed_len);
+    deflateInit(&ctx, Z_DEFAULT_COMPRESSION);
+    ctx.next_in = mapped_file;
+    ctx.avail_in = st.st_size;
+    ctx.next_out = compressed_buffer;
+    ctx.avail_out = compressed_len;
+    rv = deflate(&ctx, Z_FINISH);
+    deflateEnd(&ctx);
+    when_false_trace(rv == Z_STREAM_END || rv == Z_OK, exit, ERROR, "Error while deflate(): %d", rv);
+    when_false_trace(write(fd_out, compressed_buffer, compressed_len) == (ssize_t) compressed_len, exit, ERROR, "Error while writing the compressed file");
+    ftx_request_set_target_file(req, amxc_string_get(file->compressed_name, 0));
+    rv = 0;
+exit:
+    if(rv != 0) {
+        amxc_string_delete(&file->compressed_name);
+    }
+    free(compressed_buffer);
+    munmap(mapped_file, st.st_size);
+    close(fd_in);
+    close(fd_out);
+    return rv;
+}
+
+static int pfu_http_do_gzip(ftx_request_t* req, pfu_file_t* file) {
+    int fd_in = -1;
+    gzFile fd_out = NULL;
+    int rv = -1;
+    struct stat st = {0};
+    void* mapped_file = NULL;
+
+    amxc_string_new(&file->compressed_name, 0);
+    amxc_string_setf(file->compressed_name, "/tmp/%s.gzip", basename(file->file_url));
+    fd_out = gzopen(amxc_string_get(file->compressed_name, 0), "wb");
+    when_null_trace(fd_out, exit, ERROR, "Couldn't open new file %s", amxc_string_get(file->compressed_name, 0));
+    fd_in = open(file->file_url, O_RDONLY);
+    when_false_trace(fd_in != -1, exit, ERROR, "Couldn't open file %s", file->file_url);
+    when_failed(stat(file->file_url, &st), exit);
+    when_false_trace((mapped_file = mmap(NULL, st.st_size, PROT_READ, MAP_SHARED, fd_in, 0)) != MAP_FAILED, exit, ERROR, "Couldn't map the file %s", file->file_url);
+    when_false_trace(gzwrite(fd_out, mapped_file, st.st_size) == st.st_size, exit, ERROR, "Error while writing the compressed file");
+    ftx_request_set_target_file(req, amxc_string_get(file->compressed_name, 0));
+    rv = 0;
+exit:
+    if(rv != 0) {
+        amxc_string_delete(&file->compressed_name);
+    }
+    munmap(mapped_file, st.st_size);
+    close(fd_in);
+    gzclose(fd_out);
+    return rv;
+}
+
+static int pfu_http_compress(ftx_request_t* req, pfu_file_t* file, amxc_var_t* http_dm, bool is_retrying) {
+    int rv = -1;
+    struct {int (* fn)(ftx_request_t*, pfu_file_t*); const char* mnemo; const char* http;} compress_fn[] = {
+        {pfu_http_do_compress, "Compress", "compress"},
+        {pfu_http_do_deflate, "Deflate", "deflate"},
+        {pfu_http_do_gzip, "GZIP", "gzip"},
+    };
+
+    if(is_retrying && !str_empty(amxc_string_get(file->compressed_name, 0))) {
+        ftx_request_set_target_file(req, amxc_string_get(file->compressed_name, 0));
+    }
+    when_true_status(is_retrying, exit, rv = 0);
+    when_true_status(strcmp("None", GET_CHAR(http_dm, "Compression")) == 0, exit, rv = 0);
+    when_not_null_trace(file->compressed_name, exit, ERROR, "Compression is requested while compressed_name is already set (%s)", amxc_string_get(file->compressed_name, 0));
+    for(uint32_t i = 0; i < STRUCT_ARRAY_SIZE(compress_fn); ++i) {
+        if(strcmp(compress_fn[i].mnemo, GET_CHAR(http_dm, "Compression")) == 0) {
+            ftx_request_set_http_header(req, "Content-Encoding", compress_fn[i].http);
+            rv = compress_fn[i].fn(req, file);
+            break;
+        }
+    }
+exit:
+    return rv;
+}
+
 void pfu_http_request(pfu_file_t* file, amxc_var_t* dm, bool is_retrying) {
     amxc_var_t* http_dm = amxc_var_get_pathf(dm, AMXC_VAR_FLAG_DEFAULT, "0.'%s.HTTP.'.", file->profile_path);
     amxc_var_t* profile_dm = amxc_var_get_pathf(dm, AMXC_VAR_FLAG_DEFAULT, "0.'%s.'.", file->profile_path);
@@ -263,6 +405,7 @@ void pfu_http_request(pfu_file_t* file, amxc_var_t* dm, bool is_retrying) {
     when_failed_trace(ftx_request_new(&req, ftx_request_type_upload, pfu_http_response), error, ERROR, "Couldn't create new HTTP request (libfiletransfer)");
     ftx_request_set_data(req, file);
     when_failed_trace(access(file->file_url, F_OK), error, ERROR, "The file to be uploaded doesn't exist %s", file->file_url);
+    ftx_request_set_target_file(req, file->file_url);
     when_failed_trace(pfu_http_forge_request_url(file, dm, &url), error, ERROR, "Error while trying to forge URL for file: %s", file->id);
     ftx_request_set_url(req, amxc_string_get(&url, 0));
     if(strcmp(GET_CHAR(http_dm, "Method"), "POST") == 0) {
@@ -280,9 +423,9 @@ void pfu_http_request(pfu_file_t* file, amxc_var_t* dm, bool is_retrying) {
     if(!is_retrying) {
         pfu_http_request_init_retry(file, http_dm);
     }
+    when_failed_trace(pfu_http_compress(req, file, http_dm, is_retrying), error, ERROR, "Error while compressing file");
     pfu_http_request_add_custom_headers(req, file, dm);
     ftx_request_set_preferred_ipversion(req, GET_INT32(http_dm, "IPVersion"));
-    ftx_request_set_target_file(req, file->file_url);
     when_failed_trace(ftx_request_send(req), error, ERROR, "Failed to send the request");
     amxc_string_clean(&url);
     return;

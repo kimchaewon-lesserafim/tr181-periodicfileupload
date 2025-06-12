@@ -93,6 +93,7 @@ typedef struct pfu_file_s {
     uint32_t http_retry_wait_time;
     uint32_t http_retry_time_multiplier;
     amxp_timer_t* http_retry_timer;
+    amxc_string_t* compressed_name;
     amxc_llist_it_t lit;
 } pfu_file_t;
 
