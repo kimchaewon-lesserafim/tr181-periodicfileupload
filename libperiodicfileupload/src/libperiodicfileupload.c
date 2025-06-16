@@ -174,6 +174,7 @@ static void pfu_transfer_cb(pfu_file_t* file, periodicfileupload_state_t state, 
     amxc_var_set_type(&data, AMXC_VAR_ID_HTABLE);
     pfu_file_next_transfer_time_to_str(file, next_transfer);
     amxc_var_add_key(uint32_t, &data, "State", state);
+    amxc_var_add_key(cstring_t, &data, "ID", file->id);
     switch(state) {
     case pfu_state_error:
         amxc_var_add_key(uint32_t, &data, "Error", error_code);

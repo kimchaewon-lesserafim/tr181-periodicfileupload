@@ -140,6 +140,16 @@
             }
 
             /*
+             * unsigned int Upload(mandatory string FilePath)
+             * Upload the file using the configuration of the profile.
+             *
+             * FilePath : path to the file to be uploaded on the filesystem
+             * return : 0 on success or an error code as described in https://tr369.org/tr-369-usp-error-code-details/ on failure.
+             * @version 2.20
+             */
+            %protected uint32 Upload(%in %mandatory string FilePath);
+
+            /*
              * This object defines the HTTP/HTTPS transport properties for a periodic file upload profile. This object is used when the Protocol parameter has a value of HTTP.
              * For authentication purposes the Device MUST support HTTP Basic and Digest Access Authentication as defined in [RFC7617] and [RFC7616].
              * @version 2.19
