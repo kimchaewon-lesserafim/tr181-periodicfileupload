@@ -88,6 +88,8 @@ int test_setup(UNUSED void** state) {
 
     amxut_bus_setup(state);
 
+    amxo_parser_parse_string(amxut_bus_parser(), "%config{import-dirs=[\"../output/x86_64-linux-gnu/\",\"/usr/lib/amx/modules\"];include-dirs=[\".\"];}import \"mod-dmext.so\";", amxd_dm_get_root(amxut_bus_dm()));
+
     amxut_dm_load_odl("../../odl/tr181-periodicfileupload_definition.odl");
     amxut_dm_load_odl("../../odl/tr181-periodicfileupload_transfer_definition.odl");
 
@@ -188,4 +190,46 @@ void test_libpfu_transfer_cb(UNUSED void** state) {
     assert_int_equal(unlink("toto"), 0);
     assert_int_equal(periodicfileupload_stop("toto"), 0);
     periodicfileupload_deregister_file("toto");
+}
+
+void test_libpfu_compression(UNUSED void** state) {
+    int fd;
+    amxd_trans_t trans;
+
+    fd = open("toto", O_CREAT | O_TRUNC | O_WRONLY, 0644);
+    assert_int_not_equal(fd, -1);
+    assert_int_equal(write(fd, "toto", 4), 4);
+    assert_int_equal(close(fd), 0);
+
+    assert_int_equal(periodicfileupload_register_file("toto", "toto", "FileTransfer.Profile.1"), 0);
+    amxd_trans_init(&trans);
+    amxd_trans_select_object(&trans, amxd_dm_findf(amxut_bus_dm(), "FileTransfer.Profile.1.HTTP."));
+    amxd_trans_set_cstring_t(&trans, "Compression", "GZIP");
+    amxd_trans_apply(&trans, amxut_bus_dm());
+    assert_int_equal(periodicfileupload_start("toto"), 0);
+    amxut_bus_handle_events();
+    amxd_trans_clean(&trans);
+    periodicfileupload_deregister_file("toto");
+
+    assert_int_equal(periodicfileupload_register_file("toto", "toto", "FileTransfer.Profile.1"), 0);
+    amxd_trans_init(&trans);
+    amxd_trans_select_object(&trans, amxd_dm_findf(amxut_bus_dm(), "FileTransfer.Profile.1.HTTP."));
+    amxd_trans_set_cstring_t(&trans, "Compression", "Deflate");
+    amxd_trans_apply(&trans, amxut_bus_dm());
+    assert_int_equal(periodicfileupload_start("toto"), 0);
+    amxut_bus_handle_events();
+    amxd_trans_clean(&trans);
+    periodicfileupload_deregister_file("toto");
+
+    assert_int_equal(periodicfileupload_register_file("toto", "toto", "FileTransfer.Profile.1"), 0);
+    amxd_trans_init(&trans);
+    amxd_trans_select_object(&trans, amxd_dm_findf(amxut_bus_dm(), "FileTransfer.Profile.1.HTTP."));
+    amxd_trans_set_cstring_t(&trans, "Compression", "Compress");
+    amxd_trans_apply(&trans, amxut_bus_dm());
+    assert_int_equal(periodicfileupload_start("toto"), 0);
+    amxut_bus_handle_events();
+    amxd_trans_clean(&trans);
+    periodicfileupload_deregister_file("toto");
+
+    assert_int_equal(unlink("toto"), 0);
 }

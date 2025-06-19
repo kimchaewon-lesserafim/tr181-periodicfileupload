@@ -318,7 +318,7 @@ static int pfu_http_do_deflate(ftx_request_t* req, pfu_file_t* file) {
     when_failed(stat(file->file_url, &st), exit);
     compressed_len = compressBound(st.st_size);
     when_false_trace((mapped_file = mmap(NULL, st.st_size, PROT_READ, MAP_SHARED, fd_in, 0)) != MAP_FAILED, exit, ERROR, "Couldn't map the file %s", file->file_url);
-    when_null_trace((compressed_buffer = malloc(compressed_len)), exit, ERROR, "Couldn't allocate space for new file of size %lu", compressed_len);
+    when_null_trace((compressed_buffer = calloc(compressed_len + 1, sizeof(uint8_t))), exit, ERROR, "Couldn't allocate space for new file of size %lu", compressed_len);
     deflateInit(&ctx, Z_DEFAULT_COMPRESSION);
     ctx.next_in = mapped_file;
     ctx.avail_in = st.st_size;

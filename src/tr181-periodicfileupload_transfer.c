@@ -145,7 +145,9 @@ void register_transfer(amxd_object_t* instance) {
                                      GET_CHAR(amxd_object_get_param_value(instance, "ProfileReference"), NULL));
 
     if(strcmp(GET_CHAR(amxd_object_get_param_value(instance, "Type"), NULL), "PeriodicUpload") == 0) {
-        periodicfileupload_set_interval(id, amxd_object_get_uint32_t(periodicupload_obj, "Interval", NULL), amxd_object_get_amxc_ts_t(periodicupload_obj, "TimeReference", NULL));
+        amxc_ts_t* time_reference = amxd_object_get_amxc_ts_t(periodicupload_obj, "TimeReference", NULL);
+        periodicfileupload_set_interval(id, amxd_object_get_uint32_t(periodicupload_obj, "Interval", NULL), time_reference);
+        free(time_reference);
     }
     script = GET_CHAR(amxd_object_get_param_value(instance, "PreHookScript"), NULL);
     if(script && *script) {
