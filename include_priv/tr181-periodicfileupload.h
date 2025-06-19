@@ -77,7 +77,10 @@ void _dm_transfer_status_done(const char* const sig_name, const amxc_var_t* cons
 void _dm_transfer_on_demand(const char* const sig_name, const amxc_var_t* const data, void* const priv);
 amxd_status_t _dm_transfer_destroyed(amxd_object_t* object, amxd_param_t* param, amxd_action_t reason,
                                      const amxc_var_t* const args, amxc_var_t* const retval, void* priv);
+int _dm_filetransfer_enable(const char* const sig_name, const amxc_var_t* const data, void* const priv);
+int _dm_profile_enable(const char* const sig_name, const amxc_var_t* const data, void* const priv);
 amxd_status_t _Upload(amxd_object_t* object, amxd_function_t* func, amxc_var_t* args, amxc_var_t* ret);
+void register_transfer(amxd_object_t* instance);
 
 #ifdef __cplusplus
 }

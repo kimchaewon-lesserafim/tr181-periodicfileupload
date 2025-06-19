@@ -95,3 +95,24 @@ exit:
     free(path);
     return ret_status;
 }
+
+int _dm_profile_enable(UNUSED const char* const sig_name,
+                       const amxc_var_t* const data,
+                       UNUSED void* const priv) {
+    bool enable = GETP_BOOL(data, "parameters.Enable.to");
+    amxd_object_t* profile = amxd_dm_signal_get_object(periodic_fupload_get_dm(), data);
+    amxd_object_for_each(instance, it, amxd_dm_findf(periodic_fupload_get_dm(), "FileTransfer.Transfer.")) {
+        amxd_object_t* transfer = amxc_container_of(it, amxd_object_t, it);
+        amxd_object_t* profile_ref = amxd_dm_findf(periodic_fupload_get_dm(), "%s", GET_CHAR(amxd_object_get_param_value(transfer, "ProfileReference"), NULL));
+        if((profile != profile_ref) ||
+           (strcmp(GET_CHAR(amxd_object_get_param_value(transfer, "Type"), NULL), "PeriodicUpload") != 0)) {
+            continue;
+        }
+        if(enable) {
+            register_transfer(transfer);
+        } else {
+            periodicfileupload_deregister_file(amxd_object_get_name(transfer, AMXD_OBJECT_NAMED));
+        }
+    }
+    return 0;
+}

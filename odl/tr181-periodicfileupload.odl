@@ -14,7 +14,6 @@
     import-dbg = false;
     odl = {
         dm-load = true,
-        load-dm-events = true,
         dm-save = true,
         dm-save-on-changed = true,
         dm-save-delay = 1000,
@@ -22,7 +21,6 @@
         directory = "${storage-path}/odl"
     };
     dm-eventing-enabled = true;
-    dm-events-before-start = true;
     sahtrace = {
         type = "syslog",
         level = "${default_log_level}"

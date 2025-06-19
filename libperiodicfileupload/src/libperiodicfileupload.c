@@ -352,9 +352,9 @@ exit:
 void periodicfileupload_deregister_file(const char* id) {
     pfu_file_t* file = NULL;
 
-    when_str_empty_trace(id, exit, ERROR, "id %p cannot be NULL or empty", id);
+    when_str_empty_trace(id, exit, WARNING, "id %p cannot be NULL or empty", id);
     file = get_file_by_id(id);
-    when_null_trace(file, exit, ERROR, "Cannot find on going file for id (%s)", id);
+    when_null_trace(file, exit, WARNING, "Cannot find on going file for id (%s)", id);
     amxc_llist_it_take(&file->lit);
     delete_file_from_it(&file->lit);
 exit:

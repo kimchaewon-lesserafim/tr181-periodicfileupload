@@ -135,7 +135,7 @@ exit:
     return;
 }
 
-static void register_transfer(amxd_object_t* instance) {
+void register_transfer(amxd_object_t* instance) {
     const char* script = NULL;
     const char* id = amxd_object_get_name(instance, AMXD_OBJECT_NAMED);
     amxd_object_t* periodicupload_obj = amxd_object_findf(instance, "PeriodicUpload");
@@ -235,13 +235,15 @@ void _dm_transfer_on_demand(UNUSED const char* const sig_name,
     amxd_object_t* file = amxd_object_get_parent(object);
     amxd_trans_t trans;
 
-    if(strcmp(GET_CHAR(amxd_object_get_param_value(file, "Type"), NULL), "OnDemandUpload") != 0) {
-        return;
-    }
     amxd_trans_init(&trans);
     amxd_trans_select_object(&trans, object);
     amxd_trans_set_bool(&trans, "Trigger", false);
     amxd_trans_apply(&trans, periodic_fupload_get_dm());
     amxd_trans_clean(&trans);
+    if(!periodic_fupload_enabled() ||
+       !amxd_object_get_bool(file, "Enable", NULL) ||
+       (strcmp(GET_CHAR(amxd_object_get_param_value(file, "Type"), NULL), "OnDemandUpload") != 0)) {
+        return;
+    }
     register_transfer(file);
 }

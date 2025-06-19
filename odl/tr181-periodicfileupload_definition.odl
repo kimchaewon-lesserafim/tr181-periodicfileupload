@@ -415,3 +415,12 @@
         }
     }
 }
+
+%populate {
+    on event "app:start" call app_start;
+    on event "dm:object-changed" call dm_filetransfer_enable
+        filter 'path == "FileTransfer." && contains("parameters.Enable")';
+    on event "dm:object-changed" call dm_profile_enable
+        filter 'path matches "^FileTransfer\.Profile\.[0-9]+\.$" &&
+                contains("parameters.Enable")';
+}
