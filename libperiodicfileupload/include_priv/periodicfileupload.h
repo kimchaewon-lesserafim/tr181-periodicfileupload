@@ -63,7 +63,14 @@ extern "C" {
 #include <amxp/amxp.h>
 #include <libperiodicfileupload.h>
 
+#define AMXB_GET_TIMEOUT 1
+#define NEXT_TRANSFER_TIMER_STR_LEN 36
+#define HTTP_RETRY_MAX_NB_INCR 10
+#define HTTP_RETRY_WAIT_TIME_MULTIPLIER 2
+#define AMXC_STRING_BEGIN 0
+#define AMXB_GET_DEPTH 10
 #define DEFAULT_PFU_INTERVAL 0
+#define COMPRESSION_TMP_FOLDER "/tmp"
 #define DEFAULT_PFU_TIMEREF "1970-01-01T00:00:00Z"
 
 #define STRUCT_ARRAY_SIZE(array) (sizeof(array) / sizeof(*array))

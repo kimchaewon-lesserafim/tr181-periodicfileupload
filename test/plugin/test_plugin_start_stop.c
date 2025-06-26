@@ -93,7 +93,6 @@ int test_setup(UNUSED void** state) {
     amxo_resolver_ftab_add(amxut_bus_parser(), "dm_transfer_added", AMXO_FUNC(_dm_transfer_added));
     amxo_resolver_ftab_add(amxut_bus_parser(), "dm_transfer_changed", AMXO_FUNC(_dm_transfer_changed));
     amxo_resolver_ftab_add(amxut_bus_parser(), "dm_transfer_status_done", AMXO_FUNC(_dm_transfer_status_done));
-    //  amxo_resolver_ftab_add(amxut_bus_parser(), "matches_regexp", AMXO_FUNC(_matches_regexp));
 
     amxut_dm_load_odl("../../odl/tr181-periodicfileupload_definition.odl");
     amxut_dm_load_odl("../../odl/tr181-periodicfileupload_transfer_definition.odl");

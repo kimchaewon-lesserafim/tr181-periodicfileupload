@@ -167,7 +167,7 @@ void _dm_transfer_added(UNUSED const char* const sig_name,
     amxd_object_t* file = amxd_dm_signal_get_object(periodic_fupload_get_dm(), data);
     amxd_object_t* instance = amxd_object_get_instance(file, NULL, GET_UINT32(data, "index"));
 
-    if(!periodic_fupload_enabled() ||
+    if((instance == NULL) || !periodic_fupload_enabled() ||
        (amxd_object_get_bool(instance, "Enable", NULL) == false)) {
         return;
     }
@@ -182,7 +182,7 @@ void _dm_transfer_changed(UNUSED const char* const sig_name,
                           UNUSED void* const priv) {
     amxd_object_t* file = amxd_dm_signal_get_object(periodic_fupload_get_dm(), data);
 
-    if(!periodic_fupload_enabled()) {
+    if((file == NULL) || !periodic_fupload_enabled()) {
         return;
     }
     SAH_TRACEZ_NOTICE(ME, "Transfer (%s) has changed", amxd_object_get_name(file, AMXD_OBJECT_NAMED));
@@ -203,6 +203,9 @@ void _dm_transfer_status_done(UNUSED const char* const sig_name,
     amxd_object_t* file = amxd_dm_signal_get_object(periodic_fupload_get_dm(), data);
     amxd_trans_t trans;
 
+    if(file == NULL) {
+        return;
+    }
     amxd_trans_init(&trans);
     amxd_trans_select_object(&trans, file);
     amxd_trans_set_attr(&trans, amxd_tattr_change_ro, true);
@@ -237,6 +240,9 @@ void _dm_transfer_on_demand(UNUSED const char* const sig_name,
     amxd_object_t* file = amxd_object_get_parent(object);
     amxd_trans_t trans;
 
+    if(file == NULL) {
+        return;
+    }
     amxd_trans_init(&trans);
     amxd_trans_select_object(&trans, object);
     amxd_trans_set_bool(&trans, "Trigger", false);

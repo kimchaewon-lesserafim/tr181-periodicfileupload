@@ -140,14 +140,14 @@
             }
 
             /*
-             * unsigned int Upload(mandatory string FilePath)
+             * unsigned void Upload(mandatory string FilePath)
              * Upload the file using the configuration of the profile.
              *
              * FilePath : path to the file to be uploaded on the filesystem
-             * return : 0 on success or an error code as described in https://tr369.org/tr-369-usp-error-code-details/ on failure.
+             * return : Status 0 on success or an error code as described in https://tr369.org/tr-369-usp-error-code-details/ on failure.
              * @version 2.20
              */
-            %protected uint32 Upload(%in %mandatory string FilePath);
+            %protected void Upload(%in %mandatory string FilePath, %out uint32 Status);
 
             /*
              * This object defines the HTTP/HTTPS transport properties for a periodic file upload profile. This object is used when the Protocol parameter has a value of HTTP.
@@ -231,7 +231,7 @@
                  *  - Deflate (As defined in [Section 3.5/RFC2616])
                  * @version 2.20
                  */
-                %persistent csv_string CompressionsSupported = "None,GZIP,Compress,Deflate";
+                %persistent %read-only csv_string CompressionsSupported = "None,GZIP,Compress,Deflate";
 
                 /*
                  * The value MUST be a member of the list reported by the CompressionsSupported parameter, or else be None.
@@ -250,7 +250,7 @@
                  *  - PUT (As defined in [Section 9.6/RFC2616])
                  * @version 2.20
                  */
-                %persistent csv_string MethodsSupported = "POST,PUT";
+                %persistent %read-only csv_string MethodsSupported = "POST,PUT";
 
                 /*
                  * The value MUST be a member of the list reported by the MethodsSupported parameter.
@@ -354,12 +354,6 @@
                      * @version 2.20
                      */
                     %persistent string Name = "";
-
-                    // /*
-                    //  * Value of the header field parameter. If Value is empty, the value of the header field is the value of Reference.
-                    //  * @version 2.20
-                    //  */
-                    // %persistent string Value = "";
 
                     /*
                      * The value MUST be the path name of a parameter to be used as the Request-URI parameter.

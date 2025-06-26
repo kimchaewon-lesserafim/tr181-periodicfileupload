@@ -90,114 +90,124 @@ static bool pfu_http_response(ftx_request_t* req, void* priv) {
     periodicfileupload_state_t state = pfu_state_error;
 
     when_null(file, exit);
-    if(ftx_request_get_error_code(req) == 0) {
+    if(ftx_request_get_error_code(req) == ftx_error_code_no_error) {
         state = pfu_state_success;
         amxp_timer_delete(&file->http_retry_timer);
-        if(!str_empty(amxc_string_get(file->compressed_name, 0))) {
-            unlink(amxc_string_get(file->compressed_name, 0));
+        if(!str_empty(amxc_string_get(file->compressed_name, AMXC_STRING_BEGIN))) {
+            unlink(amxc_string_get(file->compressed_name, AMXC_STRING_BEGIN));
             amxc_string_delete(&file->compressed_name);
         }
     } else {
         if(file->http_retry_timer != NULL) {
             amxp_timer_start(file->http_retry_timer, file->http_retry_wait_time * file->http_retry_time_multiplier);
-            if(file->http_nb_retry < 10) {
+            if(file->http_nb_retry < HTTP_RETRY_MAX_NB_INCR) {
                 ++file->http_nb_retry;
-                file->http_retry_wait_time *= 2;
+                file->http_retry_wait_time *= HTTP_RETRY_WAIT_TIME_MULTIPLIER;
             }
-        } else if(!str_empty(amxc_string_get(file->compressed_name, 0))) {
-            unlink(amxc_string_get(file->compressed_name, 0));
+        } else if(!str_empty(amxc_string_get(file->compressed_name, AMXC_STRING_BEGIN))) {
+            unlink(amxc_string_get(file->compressed_name, AMXC_STRING_BEGIN));
             amxc_string_delete(&file->compressed_name);
         }
         SAH_TRACEZ_WARNING(ME, "HTTP request ended with: %d (%s)", ftx_request_get_error_code(req), ftx_request_get_error_reason(req));
     }
 exit:
-    if((ftx_request_get_error_code(req) == 0) || (file->http_retry_timer == NULL)) {
+    if((ftx_request_get_error_code(req) == ftx_error_code_no_error) || (file->http_retry_timer == NULL)) {
         pfu_post_transfer(file, state, ftx_request_get_error_code(req));
     }
     ftx_request_delete(&req);
     return true;
 }
 
-static const char* get_amxc_ts_format_string(amxc_ts_t* time) {
-    static char format[256] = {0};
-    struct tm tm = {0};
-
-    format[0] = '\0';
-    when_null(time, exit);
-    amxc_ts_to_tm_utc(time, &tm);
-    sprintf(format, "%04d-%02d-%02d_%02d-%02d-%02d", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
-exit:
-    return format;
-}
-
-static void pfu_http_request_https(ftx_request_t* req, amxc_var_t* http_dm) {
+static int pfu_http_request_https(ftx_request_t* req, amxc_var_t* http_dm) {
     int rv = 0;
     amxc_var_t dm;
+    amxb_bus_ctx_t* ctx = get_periodicfileupload_bus();
 
     amxc_var_init(&dm);
     if(!str_empty(GET_CHAR(http_dm, "CABundle"))) {
-        rv = amxb_get(get_periodicfileupload_bus(), GET_CHAR(http_dm, "CABundle"), 0, &dm, 1);
-        if(rv == amxd_status_ok) {
-            ftx_request_set_ca_certificates(req, GETP_CHAR(&dm, "0.0.Certificates"), GETP_CHAR(&dm, "0.0.CADir"));
-        } else {
-            SAH_TRACEZ_ERROR(ME, "Couldn't get CABundle information for %s (%d)", GET_CHAR(http_dm, "CABundle"), rv);
-        }
+        rv = amxb_get(ctx, GET_CHAR(http_dm, "CABundle"), 0, &dm, AMXB_GET_TIMEOUT);
+        when_failed_trace(rv, exit, ERROR, "Couldn't get CABundle information for %s (%d)", GET_CHAR(http_dm, "CABundle"), rv);
+        ftx_request_set_ca_certificates(req, GETP_CHAR(&dm, "0.0.Certificates"), GETP_CHAR(&dm, "0.0.CADir"));
     }
     if(!str_empty(GET_CHAR(http_dm, "Certificate"))) {
-        rv = amxb_get(get_periodicfileupload_bus(), GET_CHAR(http_dm, "Certificate"), 0, &dm, 1);
-        if(rv == amxd_status_ok) {
-            ftx_request_set_client_certificates(req, NULL, GETP_CHAR(&dm, "0.0.ClientCertificate"), GET_CHAR(&dm, "0.0.PrivateKey"));
-        } else {
-            SAH_TRACEZ_ERROR(ME, "Couldn't get Certificate information for %s (%d)", GET_CHAR(http_dm, "Certificate"), rv);
-        }
-
+        rv = amxb_get(ctx, GET_CHAR(http_dm, "Certificate"), 0, &dm, AMXB_GET_TIMEOUT);
+        when_failed_trace(rv, exit, ERROR, "Couldn't get Certificate information for %s (%d)", GET_CHAR(http_dm, "Certificate"), rv);
+        ftx_request_set_client_certificates(req, NULL, GETP_CHAR(&dm, "0.0.ClientCertificate"), GET_CHAR(&dm, "0.0.PrivateKey"));
     }
+exit:
     amxc_var_clean(&dm);
+    return rv;
 }
 
-static void pfu_http_request_add_custom_headers(ftx_request_t* req, pfu_file_t* file, amxc_var_t* dm) {
+static int pfu_http_request_add_custom_header_ref(ftx_request_t* req, const char* name, const char* reference) {
+    amxc_var_t ret;
+    const amxc_htable_t* htable = NULL;
+    char* value = NULL;
+    int rv = -1;
+
+    amxc_var_init(&ret);
+    when_failed_trace(amxb_get(get_periodicfileupload_bus(), reference, AMXB_GET_DEPTH, &ret, AMXB_GET_TIMEOUT), exit, ERROR, "Couldn't amxb_get ref %s", reference);
+    htable = amxc_var_constcast(amxc_htable_t, GETP_ARG(&ret, "0.0."));
+    when_true_trace((htable == NULL) || (amxc_htable_get_first(htable) == NULL) || (amxc_htable_it_get_data(amxc_htable_get_first(htable), amxc_var_t, hit) == NULL), exit, ERROR, "Couldn't get the variable value: %s", reference);
+    value = amxc_var_dyncast(cstring_t, amxc_htable_it_get_data(amxc_htable_get_first(htable), amxc_var_t, hit));
+    when_str_empty_trace(value, exit, ERROR, "Value can't be empty for name %s -> %s", name, reference);
+    rv = ftx_request_set_http_header(req, name, value);
+exit:
+    free(value);
+    amxc_var_clean(&ret);
+    return rv;
+}
+
+static int pfu_http_request_add_custom_headers(ftx_request_t* req, pfu_file_t* file, amxc_var_t* dm) {
+    int rv = -1;
     amxc_string_t expected_path;
 
     amxc_string_init(&expected_path, 0);
     amxc_string_setf(&expected_path, "%s.HTTP.RequestHeaderParameter.", file->profile_path);
     amxc_var_for_each(obj, GETP_ARG(dm, "0.")) {
-        if(strcmp(amxc_var_key(obj), amxc_string_get(&expected_path, 0)) == 0) { // Case for template object
+        if(strcmp(amxc_var_key(obj), amxc_string_get(&expected_path, AMXC_STRING_BEGIN)) == 0) { // Case for template object
             continue;
         }
-        if(strncmp(amxc_var_key(obj), amxc_string_get(&expected_path, 0), amxc_string_text_length(&expected_path)) == 0) {
-            if(str_empty(GET_CHAR(obj, "Name"))) {
-                continue;
-            }
+        if(strncmp(amxc_var_key(obj), amxc_string_get(&expected_path, AMXC_STRING_BEGIN), amxc_string_text_length(&expected_path)) == 0) {
+            when_str_empty_trace(GET_CHAR(obj, "Name"), exit, ERROR, "custom header Name parameter shouldn't empty");
             if(!str_empty(GET_CHAR(obj, "Value"))) {
                 ftx_request_set_http_header(req, GET_CHAR(obj, "Name"), GET_CHAR(obj, "Value"));
             } else if(!str_empty(GET_CHAR(obj, "Reference"))) {
-                amxc_var_t ret;
-                int rv;
-
-                amxc_var_init(&ret);
-                rv = amxb_get(get_periodicfileupload_bus(), GET_CHAR(obj, "Reference"), 10, &ret, 1);
-                const amxc_htable_t* htable = amxc_var_constcast(amxc_htable_t, GETP_ARG(&ret, "0.0."));
-                if((htable == NULL) || (amxc_htable_get_first(htable) == NULL) || (amxc_htable_it_get_data(amxc_htable_get_first(htable), amxc_var_t, hit) == NULL)) {
-                    SAH_TRACEZ_ERROR(ME, "Couldn't get the variable value: %s (%d)", GET_CHAR(obj, "Reference"), rv);
-                    amxc_var_clean(&ret);
-                    continue;
-                }
-                char* value = amxc_var_dyncast(cstring_t, amxc_htable_it_get_data(amxc_htable_get_first(htable), amxc_var_t, hit));
-                if(!str_empty(value)) {
-                    ftx_request_set_http_header(req, GET_CHAR(obj, "Name"), value);
-                }
-                free(value);
-                amxc_var_clean(&ret);
+                when_failed(pfu_http_request_add_custom_header_ref(req, GET_CHAR(obj, "Name"), GET_CHAR(obj, "Reference")), exit);
             }
         }
     }
+exit:
     amxc_string_clean(&expected_path);
-    return;
+    return rv;
+}
+
+static int pfu_http_forge_request_url_reference(amxc_string_t* url, const char* name, const char* reference, uint32_t nb_param) {
+    amxc_var_t ret;
+    const amxc_htable_t* htable = NULL;
+    char* value = NULL;
+    int rv = -1;
+
+    amxc_var_init(&ret);
+    when_failed_trace(amxb_get(get_periodicfileupload_bus(), reference, AMXB_GET_DEPTH, &ret, AMXB_GET_TIMEOUT), exit, ERROR, "Couldn't amxb_get ref %s", reference);
+    htable = amxc_var_constcast(amxc_htable_t, GETP_ARG(&ret, "0.0."));
+    when_true_trace((htable == NULL) || (amxc_htable_get_first(htable) == NULL) || (amxc_htable_it_get_data(amxc_htable_get_first(htable), amxc_var_t, hit) == NULL), exit, ERROR, "Couldn't get the variable value: %s", reference);
+    value = amxc_var_dyncast(cstring_t, amxc_htable_it_get_data(amxc_htable_get_first(htable), amxc_var_t, hit));
+    when_str_empty_trace(value, exit, ERROR, "Value can't be empty for name %s -> %s", name, reference);
+    if(nb_param == 0) {
+        amxc_string_appendf(url, "?%s=%s", name, value);
+    } else {
+        amxc_string_appendf(url, "&%s=%s", name, value);
+    }
+    rv = 0;
+exit:
+    free(value);
+    amxc_var_clean(&ret);
+    return rv;
 }
 
 static int pfu_http_forge_request_url(pfu_file_t* file, amxc_var_t* dm, amxc_string_t* url) {
     int rv = -1;
-    amxc_ts_t now;
     amxc_var_t* http_dm = amxc_var_get_pathf(dm, AMXC_VAR_FLAG_DEFAULT, "0.'%s.HTTP.'.", file->profile_path);
     amxc_string_t expected_path;
     uint32_t nb_param = 0;
@@ -205,48 +215,21 @@ static int pfu_http_forge_request_url(pfu_file_t* file, amxc_var_t* dm, amxc_str
     amxc_string_init(&expected_path, 0);
     when_null_trace(http_dm, exit, ERROR, "HTTP dm couldn't be found");
     when_str_empty_trace(GET_CHAR(http_dm, "URL"), exit, ERROR, "Profile %s has empty URL.", file->profile_path);
-    amxc_ts_now(&now);
-    amxc_string_setf(url, "%s/%s_%s", GET_CHAR(http_dm, "URL"), get_amxc_ts_format_string(&now), basename(file->file_url));
+    amxc_string_setf(url, "%s/%s", GET_CHAR(http_dm, "URL"), basename(file->file_url));
     amxc_string_setf(&expected_path, "%s.HTTP.RequestURIParameter.", file->profile_path);
     amxc_var_for_each(obj, GETP_ARG(dm, "0.")) {
-        if(strcmp(amxc_var_key(obj), amxc_string_get(&expected_path, 0)) == 0) {         // Case for template object
+        if(strcmp(amxc_var_key(obj), amxc_string_get(&expected_path, AMXC_STRING_BEGIN)) == 0) {         // Case for template object
             continue;
         }
-        if(strncmp(amxc_var_key(obj), amxc_string_get(&expected_path, 0), amxc_string_text_length(&expected_path)) == 0) {
-            if(str_empty(GET_CHAR(obj, "Name"))) {
-                continue;
+        if(strncmp(amxc_var_key(obj), amxc_string_get(&expected_path, AMXC_STRING_BEGIN), amxc_string_text_length(&expected_path)) == 0) {
+            when_str_empty_trace(GET_CHAR(obj, "Name"), exit, ERROR, "custom URI Name parameter shouldn't empty");
+            if(!str_empty(GET_CHAR(obj, "Reference"))) {
+                when_failed(pfu_http_forge_request_url_reference(url, GET_CHAR(obj, "Name"), GET_CHAR(obj, "Reference"), nb_param), exit);
+            } else {
+                SAH_TRACEZ_ERROR(ME, "Value and Reference for %s can't be empty at the same time", GET_CHAR(obj, "Name"));
+                goto exit;
             }
-            if(!str_empty(GET_CHAR(obj, "Value"))) {
-                if(nb_param == 0) {
-                    amxc_string_appendf(url, "?%s=%s", GET_CHAR(obj, "Name"), GET_CHAR(obj, "Value"));
-                } else {
-                    amxc_string_appendf(url, "&%s=%s", GET_CHAR(obj, "Name"), GET_CHAR(obj, "Value"));
-                }
-                ++nb_param;
-            } else if(!str_empty(GET_CHAR(obj, "Reference"))) {
-                amxc_var_t ret;
-                int get_rv;
-
-                amxc_var_init(&ret);
-                get_rv = amxb_get(get_periodicfileupload_bus(), GET_CHAR(obj, "Reference"), 10, &ret, 1);
-                const amxc_htable_t* htable = amxc_var_constcast(amxc_htable_t, GETP_ARG(&ret, "0.0."));
-                if((htable == NULL) || (amxc_htable_get_first(htable) == NULL) || (amxc_htable_it_get_data(amxc_htable_get_first(htable), amxc_var_t, hit) == NULL)) {
-                    SAH_TRACEZ_ERROR(ME, "Couldn't get the variable value: %s (%d)", GET_CHAR(obj, "Reference"), get_rv);
-                    amxc_var_clean(&ret);
-                    continue;
-                }
-                char* value = amxc_var_dyncast(cstring_t, amxc_htable_it_get_data(amxc_htable_get_first(htable), amxc_var_t, hit));
-                if(!str_empty(value)) {
-                    if(nb_param == 0) {
-                        amxc_string_appendf(url, "?%s=%s", GET_CHAR(obj, "Name"), value);
-                    } else {
-                        amxc_string_appendf(url, "&%s=%s", GET_CHAR(obj, "Name"), value);
-                    }
-                    ++nb_param;
-                }
-                free(value);
-                amxc_var_clean(&ret);
-            }
+            ++nb_param;
         }
     }
     rv = 0;
@@ -257,6 +240,7 @@ exit:
 
 static void pfu_http_request_init_retry(pfu_file_t* file, amxc_var_t* http_dm) {
     when_false(GET_BOOL(http_dm, "RetryEnable"), exit);
+    when_true_trace(file->http_retry_timer != NULL, exit, ERROR, "Stop initiating retry, http_retry_timer already initialized");
     file->http_retry_wait_time = GET_UINT32(http_dm, "RetryMinimumWaitInterval");
     file->http_retry_time_multiplier = GET_UINT32(http_dm, "RetryIntervalMultiplier");
     file->http_nb_retry = 0;
@@ -272,24 +256,24 @@ static int pfu_http_do_compress(ftx_request_t* req, pfu_file_t* file) {
     struct stat st = {0};
     void* mapped_file = NULL;
     void* compressed_buffer = NULL;
-    uLongf compressed_len;
+    uLongf compressed_len = 0;
 
     amxc_string_new(&file->compressed_name, 0);
-    amxc_string_setf(file->compressed_name, "/tmp/%s.Z", basename(file->file_url));
+    amxc_string_setf(file->compressed_name, "%s/%s.Z", COMPRESSION_TMP_FOLDER, basename(file->file_url));
     fd_in = open(file->file_url, O_RDONLY);
     when_false_trace(fd_in != -1, exit, ERROR, "Couldn't open file %s", file->file_url);
-    fd_out = open(amxc_string_get(file->compressed_name, 0), O_CREAT | O_RDWR | O_TRUNC, 0644);
-    when_false_trace(fd_out != -1, exit, ERROR, "Couldn't open new file %s", amxc_string_get(file->compressed_name, 0));
-    when_failed(stat(file->file_url, &st), exit);
+    fd_out = open(amxc_string_get(file->compressed_name, AMXC_STRING_BEGIN), O_CREAT | O_RDWR | O_TRUNC, 0644);
+    when_false_trace(fd_out != -1, exit, ERROR, "Couldn't open new file %s", amxc_string_get(file->compressed_name, AMXC_STRING_BEGIN));
+    when_failed_trace(stat(file->file_url, &st), exit, ERROR, "Couldn't stat %s", file->file_url);
     compressed_len = compressBound(st.st_size);
     when_false_trace((mapped_file = mmap(NULL, st.st_size, PROT_READ, MAP_SHARED, fd_in, 0)) != MAP_FAILED, exit, ERROR, "Couldn't map the file %s", file->file_url);
     when_null_trace((compressed_buffer = malloc(compressed_len)), exit, ERROR, "Couldn't allocate space for new file of size %lu", compressed_len);
     when_false_trace(compress((Bytef*) compressed_buffer, &compressed_len, mapped_file, st.st_size) == Z_OK, exit, ERROR, "Error while compress()");
     when_false_trace(write(fd_out, compressed_buffer, compressed_len) == (ssize_t) compressed_len, exit, ERROR, "Error while writing the compressed file");
-    ftx_request_set_target_file(req, amxc_string_get(file->compressed_name, 0));
-    rv = 0;
+    rv = ftx_request_set_target_file(req, amxc_string_get(file->compressed_name, AMXC_STRING_BEGIN));
 exit:
     if(rv != 0) {
+        unlink(amxc_string_get(file->compressed_name, AMXC_STRING_BEGIN));
         amxc_string_delete(&file->compressed_name);
     }
     free(compressed_buffer);
@@ -310,12 +294,12 @@ static int pfu_http_do_deflate(ftx_request_t* req, pfu_file_t* file) {
     z_stream ctx = {0};
 
     amxc_string_new(&file->compressed_name, 0);
-    amxc_string_setf(file->compressed_name, "/tmp/%s.z", basename(file->file_url));
+    amxc_string_setf(file->compressed_name, "%s/%s.z", COMPRESSION_TMP_FOLDER, basename(file->file_url));
     fd_in = open(file->file_url, O_RDONLY);
     when_false_trace(fd_in != -1, exit, ERROR, "Couldn't open file %s", file->file_url);
-    fd_out = open(amxc_string_get(file->compressed_name, 0), O_CREAT | O_RDWR | O_TRUNC, 0644);
-    when_false_trace(fd_out != -1, exit, ERROR, "Couldn't open new file %s", amxc_string_get(file->compressed_name, 0));
-    when_failed(stat(file->file_url, &st), exit);
+    fd_out = open(amxc_string_get(file->compressed_name, AMXC_STRING_BEGIN), O_CREAT | O_RDWR | O_TRUNC, 0644);
+    when_false_trace(fd_out != -1, exit, ERROR, "Couldn't open new file %s", amxc_string_get(file->compressed_name, AMXC_STRING_BEGIN));
+    when_failed_trace(stat(file->file_url, &st), exit, ERROR, "Couldn't stat %s", file->file_url);
     compressed_len = compressBound(st.st_size);
     when_false_trace((mapped_file = mmap(NULL, st.st_size, PROT_READ, MAP_SHARED, fd_in, 0)) != MAP_FAILED, exit, ERROR, "Couldn't map the file %s", file->file_url);
     when_null_trace((compressed_buffer = calloc(compressed_len + 1, sizeof(uint8_t))), exit, ERROR, "Couldn't allocate space for new file of size %lu", compressed_len);
@@ -328,10 +312,10 @@ static int pfu_http_do_deflate(ftx_request_t* req, pfu_file_t* file) {
     deflateEnd(&ctx);
     when_false_trace(rv == Z_STREAM_END || rv == Z_OK, exit, ERROR, "Error while deflate(): %d", rv);
     when_false_trace(write(fd_out, compressed_buffer, compressed_len) == (ssize_t) compressed_len, exit, ERROR, "Error while writing the compressed file");
-    ftx_request_set_target_file(req, amxc_string_get(file->compressed_name, 0));
-    rv = 0;
+    rv = ftx_request_set_target_file(req, amxc_string_get(file->compressed_name, AMXC_STRING_BEGIN));
 exit:
     if(rv != 0) {
+        unlink(amxc_string_get(file->compressed_name, AMXC_STRING_BEGIN));
         amxc_string_delete(&file->compressed_name);
     }
     free(compressed_buffer);
@@ -349,18 +333,18 @@ static int pfu_http_do_gzip(ftx_request_t* req, pfu_file_t* file) {
     void* mapped_file = NULL;
 
     amxc_string_new(&file->compressed_name, 0);
-    amxc_string_setf(file->compressed_name, "/tmp/%s.gzip", basename(file->file_url));
-    fd_out = gzopen(amxc_string_get(file->compressed_name, 0), "wb");
-    when_null_trace(fd_out, exit, ERROR, "Couldn't open new file %s", amxc_string_get(file->compressed_name, 0));
+    amxc_string_setf(file->compressed_name, "%s/%s.gzip", COMPRESSION_TMP_FOLDER, basename(file->file_url));
+    fd_out = gzopen(amxc_string_get(file->compressed_name, AMXC_STRING_BEGIN), "wb");
+    when_null_trace(fd_out, exit, ERROR, "Couldn't open new file %s", amxc_string_get(file->compressed_name, AMXC_STRING_BEGIN));
     fd_in = open(file->file_url, O_RDONLY);
     when_false_trace(fd_in != -1, exit, ERROR, "Couldn't open file %s", file->file_url);
-    when_failed(stat(file->file_url, &st), exit);
+    when_failed_trace(stat(file->file_url, &st), exit, ERROR, "Couldn't stat file %s", file->file_url);
     when_false_trace((mapped_file = mmap(NULL, st.st_size, PROT_READ, MAP_SHARED, fd_in, 0)) != MAP_FAILED, exit, ERROR, "Couldn't map the file %s", file->file_url);
     when_false_trace(gzwrite(fd_out, mapped_file, st.st_size) == st.st_size, exit, ERROR, "Error while writing the compressed file");
-    ftx_request_set_target_file(req, amxc_string_get(file->compressed_name, 0));
-    rv = 0;
+    rv = ftx_request_set_target_file(req, amxc_string_get(file->compressed_name, AMXC_STRING_BEGIN));
 exit:
     if(rv != 0) {
+        unlink(amxc_string_get(file->compressed_name, AMXC_STRING_BEGIN));
         amxc_string_delete(&file->compressed_name);
     }
     munmap(mapped_file, st.st_size);
@@ -377,15 +361,15 @@ static int pfu_http_compress(ftx_request_t* req, pfu_file_t* file, amxc_var_t* h
         {pfu_http_do_gzip, "GZIP", "gzip"},
     };
 
-    if(is_retrying && !str_empty(amxc_string_get(file->compressed_name, 0))) {
-        ftx_request_set_target_file(req, amxc_string_get(file->compressed_name, 0));
+    if(is_retrying && !str_empty(amxc_string_get(file->compressed_name, AMXC_STRING_BEGIN))) {
+        ftx_request_set_target_file(req, amxc_string_get(file->compressed_name, AMXC_STRING_BEGIN));
     }
     when_true_status(is_retrying, exit, rv = 0);
     when_true_status(strcmp("None", GET_CHAR(http_dm, "Compression")) == 0, exit, rv = 0);
-    when_not_null_trace(file->compressed_name, exit, ERROR, "Compression is requested while compressed_name is already set (%s)", amxc_string_get(file->compressed_name, 0));
+    when_not_null_trace(file->compressed_name, exit, ERROR, "Compression is requested while compressed_name is already set (%s)", amxc_string_get(file->compressed_name, AMXC_STRING_BEGIN));
     for(uint32_t i = 0; i < STRUCT_ARRAY_SIZE(compress_fn); ++i) {
         if(strcmp(compress_fn[i].mnemo, GET_CHAR(http_dm, "Compression")) == 0) {
-            ftx_request_set_http_header(req, "Content-Encoding", compress_fn[i].http);
+            when_failed(ftx_request_set_http_header(req, "Content-Encoding", compress_fn[i].http), exit);
             rv = compress_fn[i].fn(req, file);
             break;
         }
@@ -403,29 +387,31 @@ void pfu_http_request(pfu_file_t* file, amxc_var_t* dm, bool is_retrying) {
     amxc_string_init(&url, 0);
     when_false_trace(GET_BOOL(profile_dm, "Enable"), error, WARNING, "Profile is disabled. Not uploading file %s", file->file_url);
     when_failed_trace(ftx_request_new(&req, ftx_request_type_upload, pfu_http_response), error, ERROR, "Couldn't create new HTTP request (libfiletransfer)");
-    ftx_request_set_data(req, file);
+    when_failed(ftx_request_set_data(req, file), error);
     when_failed_trace(access(file->file_url, F_OK), error, ERROR, "The file to be uploaded doesn't exist %s", file->file_url);
-    ftx_request_set_target_file(req, file->file_url);
+    when_failed(ftx_request_set_target_file(req, file->file_url), error);
     when_failed_trace(pfu_http_forge_request_url(file, dm, &url), error, ERROR, "Error while trying to forge URL for file: %s", file->id);
-    ftx_request_set_url(req, amxc_string_get(&url, 0));
+    when_failed(ftx_request_set_url(req, amxc_string_get(&url, AMXC_STRING_BEGIN)), error);
     if(strcmp(GET_CHAR(http_dm, "Method"), "POST") == 0) {
-        ftx_request_set_upload_method(req, ftx_upload_method_post);
+        when_failed(ftx_request_set_upload_method(req, ftx_upload_method_post), error);
     } else if(strcmp(GET_CHAR(http_dm, "Method"), "PUT") == 0) {
-        ftx_request_set_upload_method(req, ftx_upload_method_put);
+        when_failed(ftx_request_set_upload_method(req, ftx_upload_method_put), error);
+    } else {
+        SAH_TRACEZ_WARNING(ME, "Unknown method, using libfiletransfer default one");
     }
     if(!str_empty(GET_CHAR(http_dm, "Username"))) {
         // Not sure if any authentication works
-        ftx_request_set_credentials(req, ftx_authentication_any, GET_CHAR(http_dm, "Username"), GET_CHAR(http_dm, "Password"));
+        when_failed(ftx_request_set_credentials(req, ftx_authentication_any, GET_CHAR(http_dm, "Username"), GET_CHAR(http_dm, "Password")), error);
     }
     if(strcmp(GET_CHAR(profile_dm, "Protocol"), "HTTPS") == 0) {
-        pfu_http_request_https(req, http_dm);
+        when_failed(pfu_http_request_https(req, http_dm), error);
     }
     if(!is_retrying) {
         pfu_http_request_init_retry(file, http_dm);
     }
     when_failed_trace(pfu_http_compress(req, file, http_dm, is_retrying), error, ERROR, "Error while compressing file");
-    pfu_http_request_add_custom_headers(req, file, dm);
-    ftx_request_set_preferred_ipversion(req, GET_INT32(http_dm, "IPVersion"));
+    when_failed(pfu_http_request_add_custom_headers(req, file, dm), error);
+    when_failed(ftx_request_set_preferred_ipversion(req, GET_INT32(http_dm, "IPVersion")), error);
     when_failed_trace(ftx_request_send(req), error, ERROR, "Failed to send the request");
     amxc_string_clean(&url);
     return;

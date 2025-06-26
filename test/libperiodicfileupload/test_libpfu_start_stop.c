@@ -83,6 +83,8 @@
 
 #include "test_libpfu_start_stop.h"
 
+void libpfu_transfer_cb(const amxc_var_t* const data, void* const priv);
+
 int test_setup(UNUSED void** state) {
     int retval;
 
@@ -125,7 +127,7 @@ void test_can_start_libpfu(UNUSED void** state) {
     assert_int_not_equal(periodicfileupload_stop(NULL), 0);
     assert_int_not_equal(periodicfileupload_stop(""), 0);
     assert_int_not_equal(periodicfileupload_stop("tata"), 0);
-    assert_int_not_equal(periodicfileupload_stop("toto"), 0);
+    assert_int_equal(periodicfileupload_stop("toto"), 0);
     amxut_bus_handle_events();
 
     assert_int_not_equal(periodicfileupload_start(NULL), 0);
@@ -165,10 +167,11 @@ void test_libpfu_upload_timer(UNUSED void** state) {
     periodicfileupload_deregister_file("toto");
 }
 
-static void test_transfer_cb(const amxc_var_t* const data, UNUSED void* const priv) {
+void libpfu_transfer_cb(const amxc_var_t* const data, UNUSED void* const priv) {
     int state = GET_UINT32(data, "State");
 
     check_expected(state);
+    return;
 }
 
 void test_libpfu_transfer_cb(UNUSED void** state) {
@@ -176,15 +179,16 @@ void test_libpfu_transfer_cb(UNUSED void** state) {
 
     assert_int_equal(periodicfileupload_register_file("toto", "toto", "FileTransfer.Profile.1"), 0);
     assert_int_equal(periodicfileupload_set_interval("toto", 60, NULL), 0);
-    periodicfileupload_set_transfer_cb("toto", test_transfer_cb, state);
-    expect_value(test_transfer_cb, state, pfu_state_idle);
+    periodicfileupload_set_transfer_cb("toto", libpfu_transfer_cb, state);
+    expect_value(libpfu_transfer_cb, state, pfu_state_idle);
     assert_int_equal(periodicfileupload_start("toto"), 0);
     amxut_bus_handle_events();
     fd = open("toto", O_CREAT | O_TRUNC | O_WRONLY, 0644);
     assert_int_not_equal(fd, -1);
     assert_int_equal(write(fd, "toto", 4), 4);
     assert_int_equal(close(fd), 0);
-    expect_value(test_transfer_cb, state, pfu_state_uploading);
+    expect_value(libpfu_transfer_cb, state, pfu_state_uploading);
+    expect_value(libpfu_transfer_cb, state, pfu_state_error);
     amxut_timer_go_to_future_ms(61000);
     amxut_bus_handle_events();
     assert_int_equal(unlink("toto"), 0);

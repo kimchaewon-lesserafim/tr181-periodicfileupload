@@ -88,7 +88,8 @@ amxd_status_t _Upload(amxd_object_t* object, UNUSED amxd_function_t* func, amxc_
     periodicfileupload_set_transfer_cb(amxc_string_get(&id, 0), upload_transfer_cb, NULL);
     periodicfileupload_start(amxc_string_get(&id, 0));
     rv = 0;
-    amxc_var_set_uint32_t(ret, rv);
+    amxc_var_set_type(ret, AMXC_VAR_ID_HTABLE);
+    amxc_var_add_key(uint32_t, ret, "Status", rv);
     ret_status = amxd_status_ok;
 exit:
     amxc_string_clean(&id);
