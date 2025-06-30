@@ -177,6 +177,7 @@ static int pfu_http_request_add_custom_headers(ftx_request_t* req, pfu_file_t* f
             }
         }
     }
+    rv = 0;
 exit:
     amxc_string_clean(&expected_path);
     return rv;

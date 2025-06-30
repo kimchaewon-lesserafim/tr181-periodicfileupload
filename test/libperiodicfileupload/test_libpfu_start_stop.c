@@ -188,7 +188,6 @@ void test_libpfu_transfer_cb(UNUSED void** state) {
     assert_int_equal(write(fd, "toto", 4), 4);
     assert_int_equal(close(fd), 0);
     expect_value(libpfu_transfer_cb, state, pfu_state_uploading);
-    expect_value(libpfu_transfer_cb, state, pfu_state_error);
     amxut_timer_go_to_future_ms(61000);
     amxut_bus_handle_events();
     assert_int_equal(unlink("toto"), 0);

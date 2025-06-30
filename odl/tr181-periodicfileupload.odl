@@ -30,6 +30,11 @@
         "periodic-upload" = "${default_trace_zone_level}",
         "libperiodicup" = "${default_trace_zone_level}"
     };
+
+    pcm_svc_config = {
+        "Objects" = "FileTransfer",
+        "BackupFiles" = "tr181-periodicfileupload"
+    };
 }
 
 import "mod-dmext.so";
@@ -44,3 +49,4 @@ include "${name}_transfer_definition.odl";
     entry-point "${name}".main;
 }
 
+#include "mod_pcm_svc.odl";

@@ -13,7 +13,6 @@
             counted with TransferNumberOfEntries;
             on action destroy call dm_transfer_destroyed;
 
-
             /*
              * [Alias] A non-volatile unique key used to reference this instance. Alias provides a mechanism for a Controller to label this instance for future reference.
              * The following mandatory constraints MUST be enforced:
@@ -26,6 +25,7 @@
              * @version 2.20
              */
             %persistent %write-once %unique %key string Alias {
+                userflags %upc;
                 on action validate call check_maximum_length 64;
             }
 
@@ -46,7 +46,7 @@
              * Idle → Creating → Uploading → Error → Idle
              * @version 2.20
              */
-            %persistent %read-only string Status {
+            %read-only string Status {
                 default "Idle";
                 on action validate call check_enum [ "Idle", "Creating", "Uploading", "Success", "Error" ];
             }
@@ -57,6 +57,7 @@
              * @version 2.20
              */
             %persistent string Type {
+                userflags %upc;
                 default "PeriodicUpload";
                 on action validate call check_is_in "FileTransfer.TypesSupported";
             }
@@ -66,6 +67,7 @@
              * @version 2.20
              */
             %persistent string Origin {
+                userflags %upc;
                 default "tr181-periodicfileupload";
                 on action validate call check_maximum_length 64;
             }
@@ -77,6 +79,7 @@
              */
             %persistent string FilePath {
                 default "";
+                userflags %upc;
                 on action validate call check_maximum_length 2048;
             }
 
@@ -85,6 +88,7 @@
              * @version 2.20
              */
             %persistent csv_string ProfileReference {
+                userflags %upc;
                 on action validate call check_maximum_length 256;
                 on action validate call matches_regexp "^(Device\.${global_vendor_prefix_})?FileTransfer\.Profile\.([^\.]*|\[.*\])+\.?$";
                 on action validate call check_is_object_ref  { "'Device.${global_vendor_prefix_}FileTransfer.'" = "FileTransfer." };
@@ -100,6 +104,7 @@
              * @version 2.20
              */
             %persistent string PreHookScript {
+                userflags %upc;
                 default "";
                 on action validate call check_maximum_length 1024;
             }
@@ -110,6 +115,7 @@
              * @version 2.20
              */
             %persistent string PostHookScript {
+                userflags %upc;
                 default "";
                 on action validate call check_maximum_length 1024;
             }
@@ -159,7 +165,10 @@
                 * Note that, if TimeReference is set to a time other than the Unknown Time, the first file upload interval (which has to begin immediately) will almost certainly be shorter than Interval). This is why TimeReference is defined in terms of when file upload intervals complete rather than start.
                 * @version 2.20
                 */
-                %persistent datetime TimeReference = "1970-01-01T00:00:00Z";
+                %persistent datetime TimeReference {
+                    userflags %upc;
+                    default "1970-01-01T00:00:00Z";
+                }
 
                 /*
                 * The file upload interval in seconds. Each file upload is tried based on this interval and TimeReference.
@@ -169,6 +178,7 @@
                 * @version 2.19
                 */
                 %persistent uint32 Interval {
+                    userflags %upc;
                     default 86400;
                     on action validate call check_minimum 1;
                 }
@@ -190,7 +200,10 @@
                  * When Trigger parameter is set to 1, the upload of the file starts and as soon as the upload is finished (success or error) the parameter is set back to 0.
                  * @version 2.20
                  */
-                %persistent bool Trigger = false;
+                %persistent bool Trigger {
+                    default false;
+                    userflags %upc;
+                }
             }
         }
     }

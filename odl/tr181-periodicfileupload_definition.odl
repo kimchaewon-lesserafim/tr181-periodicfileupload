@@ -11,7 +11,10 @@
          * The default value SHOULD be false.
          * @version 2.19
          */
-        %persistent bool Enable = false;
+        %persistent bool Enable {
+            default false;
+            userflags %upc;
+        }
 
         /*
          * Comma-separated list of strings. Indicates the protocols that are supported.
@@ -50,13 +53,19 @@
              * If CADir is empty, the certificates to be used are defined in Reference.
              * @version 2.20
              */
-            %persistent %read-only string CADir = "";
+            %persistent %read-only string CADir {
+                default "";
+                userflags %upc;
+            }
 
             /*
              * Comma-separated list of strings. Indicates the files path on the filesystem of the certificates to be used.
              * @version 2.20
              */
-            %persistent %read-only string Certificates = "";
+            %persistent %read-only string Certificates {
+                default "";
+                userflags %upc;
+            }
         }
 
         /*
@@ -64,7 +73,7 @@
          * @version 2.20
          */
         %persistent object CertificateSupported[] {
-                        /*
+            /*
              * The number of entries in the CertificateSupported table.
              * @version 2.20
              */
@@ -74,13 +83,19 @@
              * Indicates the file path on the filesystem or the pkcs URI as defined in [RFC7512] of the client certificate to be used.
              * @version 2.20
              */
-            %persistent %read-only string ClientCertificate = "";
+            %persistent %read-only string ClientCertificate {
+                default "";
+                userflags %upc;
+            }
 
             /*
              * Indicates the file path on the filesystem or the pkcs URI as defined in [RFC7512] of the private key to be used.
              * @version 2.20
              */
-            %persistent %read-only string PrivateKey = "";
+            %persistent %read-only string PrivateKey {
+                default "";
+                userflags %upc;
+            }
         }
 
         /*
@@ -102,7 +117,10 @@
              * The default value SHOULD be false.
              * @version 2.19
              */
-            %persistent bool Enable = false;
+            %persistent bool Enable {
+                default false;
+                userflags %upc;
+            }
 
             /*
              * [Alias] A non-volatile unique key used to reference this instance. Alias provides a mechanism for a Controller to label this instance for future reference.
@@ -116,6 +134,7 @@
              * @version 2.19
              */
              %persistent %write-once %unique %key string Alias {
+                userflags %upc;
                 on action validate call check_maximum_length 64;
              }
 
@@ -126,6 +145,7 @@
              * @version 2.19
              */
             %persistent string Name {
+                userflags %upc;
                 default "";
                 on action validate call check_maximum_length 64;
             }
@@ -135,6 +155,7 @@
              * @version 2.20
              */
             %persistent string Protocol {
+                userflags %upc;
                 default "HTTP";
                 on action validate call check_is_in "FileTransfer.ProtocolsSupported";
             }
@@ -155,12 +176,12 @@
              * @version 2.19
              */
             %persistent object HTTP {
-
                 /*
                  * [URL] The URL of the server receiving the periodic file uploads.
                  * @version 2.19
                  */
                 %persistent string URL {
+                    userflags %upc;
                     default "";
                     on action validate call check_maximum_length 2048;
                 }
@@ -171,6 +192,7 @@
                  * @version 2.19
                  */
                 %persistent string Username {
+                    userflags %upc;
                     default "";
                     on action validate call check_maximum_length 256;
                 }
@@ -182,6 +204,7 @@
                  * @version 2.19
                  */
                 %persistent string Password {
+                    userflags %upc;
                     default "";
                     on action validate call check_maximum_length 256;
                 }
@@ -191,6 +214,7 @@
                  * @version 2.20
                  */
                 %persistent string Certicate {
+                    userflags %upc;
                     default "";
                     on action validate call check_maximum_length 256;
                     on action validate call matches_regexp "^(Device\.${global_vendor_prefix_})?FileTransfer\.CertificateSupported\.([^\.]*|\[.*\])+\.?$";
@@ -204,6 +228,7 @@
                  * @version 2.20
                  */
                 %persistent string CABundle {
+                    userflags %upc;
                     default "";
                     on action validate call check_maximum_length 256;
                     on action validate call matches_regexp "^(Device\.${global_vendor_prefix_})?FileTransfer\.CABundleSupported\.([^\.]*|\[.*\])+\.?$";
@@ -219,6 +244,7 @@
                  * @version 2.20
                  */
                 %persistent int32 IPVersion {
+                    userflags %upc;
                     on action validate call check_enum [-1, 4, 6];
                     default -1;
                 }
@@ -239,6 +265,7 @@
                  * @version 2.20
                  */
                 %persistent string Compression {
+                    userflags %upc;
                     default "None";
                     on action validate call check_is_in "FileTransfer.Profile.{i}.HTTP.CompressionsSupported";
                 }
@@ -258,54 +285,42 @@
                  * @version 2.20
                  */
                 %persistent string Method {
+                    userflags %upc;
                     default "POST";
                     on action validate call check_is_in "FileTransfer.Profile.{i}.HTTP.MethodsSupported";
                 }
 
                 /*
-                 * When true, the Device encodes the HTTP Date Header [Section 14.18/RFC2616] in the HTTP client request.
-                 * @version 2.19
-                 */
-                %persistent bool UseDateHeader = true;
-
-                /*
-                 * NOT IMPLEMENTED
                  * When true, the Device retries unsuccessful attempts to transfer the remaining files.
                  * @version 2.19
                  */
-                %persistent bool RetryEnable = false;
+                %persistent bool RetryEnable {
+                    default false;
+                    userflags %upc;
+                }
 
                 /*
-                 * NOT IMPLEMENTED
                  * Configures the data transfer retry wait interval, in seconds, as specified in [Annex A.1.2.1/TR-369]. !!!TODO: Check this ref and decide what to do with text here!!!
                  * The device MUST use a random value between RetryMinimumWaitInterval and (RetryMinimumWaitInterval * RetryIntervalMultiplier / 1000) as the first retry wait interval. Other values in the retry pattern MUST be calculated using this value as a starting point.
                  * @version 2.19
                  */
                 %persistent uint16 RetryMinimumWaitInterval {
+                    userflags %upc;
                     default 5;
                     on action validate call check_range [1, 65535];
                 }
 
                 /*
-                 * NOT IMPLEMENTED
                  * Configures the retry interval multiplier as specified in [Annex A.1.2.1/TR-369]. !!!TODO: Check this ref and decide what to do with text here!!!
                  * This value is expressed in units of 0.001. Hence the values of the multiplier range between 1.000 and 65.535.
                  * The device MUST use a random value between RetryMinimumWaitInterval and (RetryMinimumWaitInterval * RetryIntervalMultiplier / 1000) as the first retry wait interval. Other values in the retry pattern MUST be calculated using this value as a starting point.
                  * @version 2.19
                  */
                 %persistent uint16 RetryIntervalMultiplier {
+                    userflags %upc;
                     default 2000;
                     on action validate call check_range [1000, 65535];
                 }
-
-                /*
-                 * NOT IMPLEMENTED
-                 * Determines whether or not file transfers that have failed are required to be persisted across reboots.
-                 * If PersistAcrossReboot is true, then failed file transfers MUST be persisted across reboots.
-                 * If PersistAcrossReboot is false, then failed file transfers are not required to be persisted across reboots.
-                 * @version 2.19
-                 */
-                %persistent bool PersistAcrossReboot = false;
 
                 /*
                  * Contains the description of the field to be added to the HTTP header [Section 14.18/RFC2616] in the HTTP client request.
@@ -322,20 +337,29 @@
                      * Name of the HTTP header field.
                      * @version 2.20
                      */
-                    %persistent string Name = "";
+                    %persistent string Name {
+                        default "";
+                        userflags %upc;
+                    }
 
                     /*
                      * Value of the header field parameter. If Value is empty, the value of the header field is the value of Reference.
                      * @version 2.20
                      */
-                    %persistent string Value = "";
+                    %persistent string Value {
+                        default "";
+                        userflags %upc;
+                    }
 
                     /*
                      * The value MUST be the path name of a parameter to be used as the header field value.
                      * If the value of this parameter is empty, then this object is not encoded in the report header.
                      * @version 2.20
                      */
-                    %persistent string Reference = "";
+                    %persistent string Reference {
+                        default "";
+                        userflags %upc;
+                    }
                 }
 
                 /*
@@ -353,14 +377,20 @@
                      * Name of the Request-URI parameter. If empty, the name of the Request-URI parameter is the value of Reference.
                      * @version 2.20
                      */
-                    %persistent string Name = "";
+                    %persistent string Name {
+                        default "";
+                        userflags %upc;
+                    }
 
                     /*
                      * The value MUST be the path name of a parameter to be used as the Request-URI parameter.
                      * If the value of this parameter is empty, then this object is not encoded in the report header.
                      * @version 2.20
                      */
-                    %persistent string Reference = "";
+                    %persistent string Reference {
+                        default "";
+                        userflags %upc;
+                    }
                 }
             }
         }
