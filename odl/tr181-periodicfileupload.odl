@@ -14,7 +14,6 @@
     import-dbg = false;
     odl = {
         dm-load = true,
-        load-dm-events = true,
         dm-save = true,
         dm-save-on-changed = true,
         dm-save-delay = 1000,
@@ -22,7 +21,6 @@
         directory = "${storage-path}/odl"
     };
     dm-eventing-enabled = true;
-    dm-events-before-start = true;
     sahtrace = {
         type = "syslog",
         level = "${default_log_level}"
@@ -32,13 +30,18 @@
         "periodic-upload" = "${default_trace_zone_level}",
         "libperiodicup" = "${default_trace_zone_level}"
     };
+
+    pcm_svc_config = {
+        "Objects" = "FileTransfer",
+        "BackupFiles" = "tr181-periodicfileupload"
+    };
 }
 
 import "mod-dmext.so";
 import "${name}.so" as "${name}";
 
 include "${name}_definition.odl";
-include "${name}_file_definition.odl";
+include "${name}_transfer_definition.odl";
 #include "${name}_vars.odl";
 #include "${name}_caps.odl";
 
@@ -46,3 +49,4 @@ include "${name}_file_definition.odl";
     entry-point "${name}".main;
 }
 
+#include "mod_pcm_svc.odl";

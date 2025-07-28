@@ -1,0 +1,14 @@
+%populate {
+    object 'FileTransfer' {
+        object Transfer {
+            instance add () {
+                parameter Enable = 1;
+                parameter FilePath = "/tmp/faults.tar";
+                parameter PreHookScript = "pre_faults.sh";
+                parameter PostHookScript = "post_faults.sh";
+                parameter ProfileReference = "FileTransfer.Profile.1";
+                parameter Type = "OnDemandUpload";
+            }
+        }
+    }
+}

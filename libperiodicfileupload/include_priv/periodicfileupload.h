@@ -62,28 +62,18 @@ extern "C" {
 #include <amxc/amxc.h>
 #include <amxp/amxp.h>
 #include <libperiodicfileupload.h>
-typedef enum pfu_policy_e {
-    pfu_policy_strict = 0
-} pfu_policy_t;
 
-#define DEFAULT_PFU_POLICY pfu_policy_strict
-#define DEFAULT_PFU_INTERVAL 86400
+#define AMXB_GET_TIMEOUT 1
+#define NEXT_TRANSFER_TIMER_STR_LEN 36
+#define HTTP_RETRY_MAX_NB_INCR 10
+#define HTTP_RETRY_WAIT_TIME_MULTIPLIER 2
+#define AMXC_STRING_BEGIN 0
+#define AMXB_GET_DEPTH 10
+#define DEFAULT_PFU_INTERVAL 0
+#define COMPRESSION_TMP_FOLDER "/tmp"
+#define DEFAULT_PFU_TIMEREF "1970-01-01T00:00:00Z"
 
 #define STRUCT_ARRAY_SIZE(array) (sizeof(array) / sizeof(*array))
-
-typedef struct pfu_file_s {
-    char* id;
-    char* file_url;
-    char* profile_path;
-    uint32_t interval;
-    pfu_policy_t policy;
-    amxc_llist_t profiles;
-    amxc_llist_it_t lit;
-    periodicfileupload_cb_t preupload_cb;
-    void* preupload_data;
-    periodicfileupload_cb_t postupload_cb;
-    void* postupload_data;
-} pfu_file_t;
 
 typedef enum pfu_profile_status_e {
     pfu_profile_status_ok = 0,
@@ -92,13 +82,32 @@ typedef enum pfu_profile_status_e {
     pfu_profile_status_unknown
 } pfu_profile_status_t;
 
-typedef struct pfu_profile_s {
-    char* name;
-    amxp_timer_t* upload_timer;
+typedef struct pfu_file_s {
+    char* id;
+    char* file_url;
+    char* profile_path;
+    uint32_t interval;
+    amxc_ts_t time_ref;
     pfu_profile_status_t status;
-    pfu_file_t* parent;
+    periodicfileupload_cb_t preupload_cb;
+    void* preupload_data;
+    periodicfileupload_cb_t postupload_cb;
+    void* postupload_data;
+    periodicfileupload_transfer_cb_t transfer_cb;
+    void* transfer_data;
+    amxp_timer_t* upload_timer;
+    uint32_t http_nb_retry;
+    uint32_t http_retry_wait_time;
+    uint32_t http_retry_time_multiplier;
+    amxp_timer_t* http_retry_timer;
+    amxc_string_t* compressed_name;
     amxc_llist_it_t lit;
-} pfu_profile_t;
+} pfu_file_t;
+
+void pfu_http_request(pfu_file_t* file, amxc_var_t* dm, bool is_retrying);
+int pfu_post_transfer(pfu_file_t* file, periodicfileupload_state_t state, uint32_t error_code);
+amxb_bus_ctx_t* get_periodicfileupload_bus(void);
+int pfu_do_request(pfu_file_t* file, bool is_retrying);
 
 #ifdef __cplusplus
 }

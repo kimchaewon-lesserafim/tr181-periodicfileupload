@@ -83,10 +83,21 @@
 int test_setup(UNUSED void** state) {
     amxut_bus_setup(state);
 
+    amxo_parser_parse_string(amxut_bus_parser(), "%config{import-dirs=[\"../output/x86_64-linux-gnu/\",\"/usr/lib/amx/modules\"];include-dirs=[\".\"];}import \"mod-dmext.so\";", amxd_dm_get_root(amxut_bus_dm()));
     amxo_resolver_ftab_add(amxut_bus_parser(), "app_start", AMXO_FUNC(_app_start));
+    amxo_resolver_ftab_add(amxut_bus_parser(), "Upload", AMXO_FUNC(_Upload));
+    amxo_resolver_ftab_add(amxut_bus_parser(), "dm_transfer_on_demand", AMXO_FUNC(_dm_transfer_on_demand));
+    amxo_resolver_ftab_add(amxut_bus_parser(), "dm_filetransfer_enable", AMXO_FUNC(_dm_filetransfer_enable));
+    amxo_resolver_ftab_add(amxut_bus_parser(), "dm_profile_enable", AMXO_FUNC(_dm_profile_enable));
+    amxo_resolver_ftab_add(amxut_bus_parser(), "dm_transfer_destroyed", AMXO_FUNC(_dm_transfer_destroyed));
+    amxo_resolver_ftab_add(amxut_bus_parser(), "dm_transfer_added", AMXO_FUNC(_dm_transfer_added));
+    amxo_resolver_ftab_add(amxut_bus_parser(), "dm_transfer_changed", AMXO_FUNC(_dm_transfer_changed));
+    amxo_resolver_ftab_add(amxut_bus_parser(), "dm_transfer_status_done", AMXO_FUNC(_dm_transfer_status_done));
 
     amxut_dm_load_odl("../../odl/tr181-periodicfileupload_definition.odl");
-    amxut_dm_load_odl("../../odl/tr181-periodicfileupload_file_definition.odl");
+    amxut_dm_load_odl("../../odl/tr181-periodicfileupload_transfer_definition.odl");
+    amxut_dm_load_odl("profile.odl");  // Create profile
+    amxut_dm_load_odl("transfer.odl"); // Create transfer
 
     assert_int_equal(_main(0, amxut_bus_dm(), amxut_bus_parser()), 0);
     return 0;
@@ -101,8 +112,40 @@ int test_teardown(UNUSED void** state) {
 
 void test_can_start_plugin(UNUSED void** state) {
     amxp_sigmngr_emit_signal(&amxut_bus_dm()->sigmngr, "app:start", NULL);
+    amxut_bus_handle_events();
 }
 
 void test_can_stop_plugin(UNUSED void** state) {
     amxp_sigmngr_emit_signal(&amxut_bus_dm()->sigmngr, "app:stop", NULL);
+}
+
+void test_profile_upload(UNUSED void** state) {
+    amxc_var_t args;
+    amxc_var_t ret;
+
+    amxc_var_init(&args);
+    amxc_var_init(&ret);
+    amxc_var_set_type(&args, AMXC_VAR_ID_HTABLE);
+    amxc_var_add_key(cstring_t, &args, "FilePath", "./transfer.odl");
+    amxb_call(amxut_bus_ctx(), "FileTransfer.Profile.1.", "Upload", &args, &ret, 1);
+    amxut_bus_handle_events();
+    amxc_var_clean(&args);
+    amxc_var_clean(&ret);
+}
+
+void test_profile_compression(UNUSED void** state) {
+    amxd_trans_t trigger;
+    amxd_object_t* transfer = amxd_dm_findf(amxut_bus_dm(), "FileTransfer.Transfer.transfer_on_demand.");
+    amxd_object_t* profile = NULL;
+
+    assert_non_null(transfer);
+    profile = amxd_dm_findf(amxut_bus_dm(), "%s.HTTP.", GET_CHAR(amxd_object_get_param_value(transfer, "ProfileReference"), NULL));
+    assert_non_null(profile);
+    assert_string_equal(GET_CHAR(amxd_object_get_param_value(profile, "Compression"), NULL), "GZIP");
+    amxd_trans_init(&trigger);
+    amxd_trans_select_object(&trigger, amxd_object_get_child(transfer, "OnDemandUpload"));
+    amxd_trans_set_bool(&trigger, "Trigger", true);
+    amxd_trans_apply(&trigger, amxut_bus_dm());
+    amxd_trans_clean(&trigger);
+    amxut_bus_handle_events();
 }

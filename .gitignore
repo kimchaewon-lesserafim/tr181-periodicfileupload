@@ -10,3 +10,4 @@ apk-*
 CHECKSEC
 .quilt_checked
 .source_dir
+run_test

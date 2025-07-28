@@ -1,13 +1,13 @@
 %populate {
-    object 'PeriodicFileUpload' {
+    object 'FileTransfer' {
         object 'Profile' {
             instance add(Alias="test") {
                 parameter Enable = true;
                 parameter Name = "Test";
                 parameter Protocol = "HTTP";
-                parameter TimeReference = "1970-01-01T00:00:00Z";
                 object 'HTTP' {
                     parameter URL = "http://127.0.0.1:8080";
+                    parameter Compression = "GZIP";
                 }
             }
         }

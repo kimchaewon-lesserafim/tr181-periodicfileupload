@@ -52,6 +52,7 @@
 **
 ****************************************************************************/
 #include <debug/sahtrace.h>
+#include <string.h>
 #include <amxc/amxc.h>
 #include <amxc/amxc_macros.h>
 #include <amxp/amxp.h>
@@ -89,11 +90,35 @@ exit:
     return enabled;
 }
 
+static void plugin_toggle(bool enable) {
+    amxd_object_for_each(instance, it, amxd_dm_findf(_app_dm, "FileTransfer.Transfer.")) {
+        amxd_object_t* transfer = amxc_container_of(it, amxd_object_t, it);
+        if((amxd_object_get_bool(transfer, "Enable", NULL) == false) || // FileTransfer.Transfer.{i}.Enable
+           (strcmp(GET_CHAR(amxd_object_get_param_value(transfer, "Type"), NULL), "PeriodicUpload") != 0)) {
+            continue;
+        }
+        if(enable) {
+            register_transfer(transfer);
+        } else {
+            periodicfileupload_deregister_file(amxd_object_get_name(transfer, AMXD_OBJECT_NAMED));
+        }
+    }
+}
+
+int _dm_filetransfer_enable(UNUSED const char* const sig_name,
+                            const amxc_var_t* const data,
+                            UNUSED void* const priv) {
+    bool enable = GETP_BOOL(data, "parameters.Enable.to"); // FileTransfer.Enable
+
+    plugin_toggle(enable);
+    return 0;
+}
+
 void _app_start(UNUSED const char* const sig_name,
                 UNUSED const amxc_var_t* const data,
                 UNUSED void* const priv) {
+    plugin_toggle(periodic_fupload_enabled());
 }
-
 int _main(int reason, amxd_dm_t* dm, amxo_parser_t* parser) {
     int rv = 0;
 
@@ -102,7 +127,7 @@ int _main(int reason, amxd_dm_t* dm, amxo_parser_t* parser) {
         SAH_TRACEZ_INFO(ME, "entrypoint - start");
         _app_dm = dm;
         _app_parser = parser;
-        _root_object = amxd_dm_get_object(_app_dm, "PeriodicFileUpload");
+        _root_object = amxd_dm_get_object(_app_dm, "FileTransfer");
         periodicfileupload_init(parser);
         break;
     case AMXO_STOP:

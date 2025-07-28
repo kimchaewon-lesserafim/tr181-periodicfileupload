@@ -125,46 +125,37 @@ int periodicfileupload_register_file(const char* id, const char* internal_path, 
 
 /**
  * @brief
- * Set policy to a registered file.
- *
- * The policy will be used while uploading the file.
- *
- * @note
- * Default policy is Strict.
- * The ID must have been successfuly registered with @ref periodicfileupload_register_file
- * The periodic file upload context must have been initialized with @ref periodicfileupload_init
- *
- * @param id a string containing a unique id for the registered file.
- * @param policy a string containing the policy to use. It can be one of:
- *  - Strict (The file will be uploaded precisely each interval)
- *
- * @return
- * -1 if an error occurred. 0 on success
- */
-int periodicfileupload_set_policy(const char* id, const char* policy);
-
-/**
- * @brief
  * Set interval to a registered file.
  *
  * The interval will be used to calculate how frequently the file will be uploaded.
  *
  * @note
  * Default interval is 86400 (a day)
- * The interval will be used with the PeriodicFileUpload.Profile.{i}.TimeReference parameter
- * from the referenced profile in @ref periodicfileupload_register_file
- * Depending on the selected policy in @ref periodicfileupload_set_policy the file MAY not be uploaded
- * precisely each interval.
+ * The interval will be used with the TimeReference argument.
+ * If the time_ref argument is NULL, "1970-01-01T00:00:00Z" will be used a default.
  * The ID must have been successfuly registered with @ref periodicfileupload_register_file
  * The periodic file upload context must have been initialized with @ref periodicfileupload_init
  *
  * @param id a string containing a unique id for the registered file.
  * @param interval a value in seconds that will be used to determine the periodicity.
+ * @param time_ref a pointer containing a time that will be used to set the “phase” of the file upload intervals.
  *
  * @return
  * -1 if an error occurred. 0 on success
  */
-int periodicfileupload_set_interval(const char* id, uint32_t interval);
+int periodicfileupload_set_interval(const char* id, uint32_t interval, amxc_ts_t* time_ref);
+
+typedef void (* periodicfileupload_transfer_cb_t)(const amxc_var_t* const status, void* const priv);
+
+typedef enum periodicfileupload_state_e {
+    pfu_state_idle = 0,
+    pfu_state_creating,
+    pfu_state_uploading,
+    pfu_state_success,
+    pfu_state_error,
+} periodicfileupload_state_t;
+
+void periodicfileupload_set_transfer_cb(const char* id, periodicfileupload_transfer_cb_t callback, void* priv);
 
 /**
  * @brief
@@ -296,9 +287,9 @@ periodicfileupload_cb_status_t periodicfileupload_exec_script_cb(const char* id,
 
 /**
  * @brief
- * Resume the upload of a delayed file.
+ * Resume the transfer of a delayed file.
  *
- * Resumes the upload of a file. That is been stopped when a preupload callback returned @ref PFU_CB_DELAY
+ * Resumes the transfer of a file. That is been stopped when a preupload callback returned @ref PFU_CB_DELAY
  *
  * @note
  * This function isn't implemented and is here as placeholder
@@ -308,7 +299,7 @@ periodicfileupload_cb_status_t periodicfileupload_exec_script_cb(const char* id,
  * @return
  * -1 if an error occured, 0 otherwise.
  */
-int periodicfileupload_perform_delayed_upload(const char* id);
+int periodicfileupload_perform_delayed_transfer(const char* id);
 
 #ifdef __cplusplus
 }

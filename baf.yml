@@ -69,8 +69,8 @@ artifacts:
   - source: "odl/$(COMPONENT)_definition.odl"
     destination: "/etc/amx/$(COMPONENT)/$(COMPONENT)_definition.odl"
     permissions: "0644"
-  - source: "odl/$(COMPONENT)_file_definition.odl"
-    destination: "/etc/amx/$(COMPONENT)/$(COMPONENT)_file_definition.odl"
+  - source: "odl/$(COMPONENT)_transfer_definition.odl"
+    destination: "/etc/amx/$(COMPONENT)/$(COMPONENT)_transfer_definition.odl"
     permissions: "0644"
   - source: "odl/$(COMPONENT)_mapping.odl"
     destination: "/etc/amx/tr181-device/extensions/01_device-global-vendor-prefix_periodicfileupload_mapping.odl"
@@ -117,6 +117,10 @@ dependencies:
       min: "*"
     - name: "libfiletransfer"
       min: "*"
+    - name: "zlib"
+      min: "*"
+    - name: "mod-dmext"
+      min: "*"
 
   runtime:
     - name: "libamxb"
@@ -127,6 +131,8 @@ dependencies:
     - name: "libamxm"
     - name: "libsahtrace"
     - name: "libfiletransfer"
+    - name: "zlib"
+    - name: "mod-dmext"
 
 doc:
   parser: "amx"
