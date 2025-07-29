@@ -72,6 +72,7 @@
 #include <debug/sahtrace_macros.h>
 #include <filetransfer/filetransfer.h>
 #include <zlib.h>
+#include <libgen.h>
 #include "libperiodicfileupload.h"
 #include "periodicfileupload.h"
 
@@ -216,6 +217,7 @@ static int pfu_http_forge_request_url(pfu_file_t* file, amxc_var_t* dm, amxc_str
     amxc_string_init(&expected_path, 0);
     when_null_trace(http_dm, exit, ERROR, "HTTP dm couldn't be found");
     when_str_empty_trace(GET_CHAR(http_dm, "URL"), exit, ERROR, "Profile %s has empty URL.", file->profile_path);
+    when_str_empty_trace(basename(file->file_url), exit, ERROR, "Profile %s has no filename.", file->file_url);
     amxc_string_setf(url, "%s/%s", GET_CHAR(http_dm, "URL"), basename(file->file_url));
     amxc_string_setf(&expected_path, "%s.HTTP.RequestURIParameter.", file->profile_path);
     amxc_var_for_each(obj, GETP_ARG(dm, "0.")) {
