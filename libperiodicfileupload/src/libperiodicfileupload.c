@@ -185,8 +185,8 @@ static char* get_dm_value(const char* fullPath) {
         if(refValue) {
             amxc_var_t* refParam = amxc_var_get_first(refValue);
             if(refParam) {
-                amxc_var_t* leaf = amxc_var_get_first(refParam);
-                cstring_t value = amxc_var_constcast(cstring_t, leaf);
+                const amxc_var_t* leaf = amxc_var_get_first(refParam);
+                const cstring_t value = amxc_var_constcast(cstring_t, leaf);
                 if(value) {
                     result = strdup(value);
                 }
