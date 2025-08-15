@@ -122,20 +122,29 @@ exit:
 static int pfu_http_request_https(ftx_request_t* req, amxc_var_t* http_dm) {
     int rv = 0;
     amxc_var_t dm;
+    amxc_string_t cabundle_dotted_path;
+    amxc_string_t certificate_dotted_path;
+
     amxb_bus_ctx_t* ctx = get_periodicfileupload_bus();
 
+    amxc_string_init(&cabundle_dotted_path, 0);
+    amxc_string_init(&certificate_dotted_path, 0);
     amxc_var_init(&dm);
     if(!str_empty(GET_CHAR(http_dm, "CABundle"))) {
-        rv = amxb_get(ctx, GET_CHAR(http_dm, "CABundle"), 0, &dm, AMXB_GET_TIMEOUT);
+        amxc_string_setf(&cabundle_dotted_path, "%s.", GET_CHAR(http_dm, "CABundle"));
+        rv = amxb_get(ctx, amxc_string_get(&cabundle_dotted_path, 0), 0, &dm, AMXB_GET_TIMEOUT);
         when_failed_trace(rv, exit, ERROR, "Couldn't get CABundle information for %s (%d)", GET_CHAR(http_dm, "CABundle"), rv);
         ftx_request_set_ca_certificates(req, GETP_CHAR(&dm, "0.0.Certificates"), GETP_CHAR(&dm, "0.0.CADir"));
     }
     if(!str_empty(GET_CHAR(http_dm, "Certificate"))) {
-        rv = amxb_get(ctx, GET_CHAR(http_dm, "Certificate"), 0, &dm, AMXB_GET_TIMEOUT);
+        amxc_string_setf(&certificate_dotted_path, "%s.", GET_CHAR(http_dm, "Certificate"));
+        rv = amxb_get(ctx, amxc_string_get(&certificate_dotted_path, 0), 0, &dm, AMXB_GET_TIMEOUT);
         when_failed_trace(rv, exit, ERROR, "Couldn't get Certificate information for %s (%d)", GET_CHAR(http_dm, "Certificate"), rv);
         ftx_request_set_client_certificates(req, NULL, GETP_CHAR(&dm, "0.0.ClientCertificate"), GET_CHAR(&dm, "0.0.PrivateKey"));
     }
 exit:
+    amxc_string_clean(&cabundle_dotted_path);
+    amxc_string_clean(&certificate_dotted_path);
     amxc_var_clean(&dm);
     return rv;
 }
