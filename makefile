@@ -49,8 +49,6 @@ install: all
 	$(INSTALL) -d -m 0755 $(DEST)//usr/bin/periodicfileupload
 	$(INSTALL) -D -p -m 0755 scripts/post_* $(DEST)/usr/bin/periodicfileupload/
 	$(INSTALL) -D -p -m 0755 scripts/$(COMPONENT).sh $(DEST)$(INITDIR)/$(COMPONENT)
-	sed -i "s/START=START_ORDER/START=$(CONFIG_SAH_AMX_TR181_PERIODICFILEUPLOAD_ORDER)/" $(DEST)$(INITDIR)/$(COMPONENT)
-	sed -i "s/STOP=STOP_ORDER/STOP=$(CONFIG_SAH_AMX_TR181_PERIODICFILEUPLOAD_ORDER)/" $(DEST)$(INITDIR)/$(COMPONENT)
 
 package: all
 	$(INSTALL) -D -p -m 0755 output/$(MACHINE)/libperiodicfileupload.so $(PKGDIR)/usr/lib/libperiodicfileupload.so
