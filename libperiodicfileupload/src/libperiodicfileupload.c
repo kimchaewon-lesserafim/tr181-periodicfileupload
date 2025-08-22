@@ -69,6 +69,14 @@
 #include "libperiodicfileupload.h"
 #include "periodicfileupload.h"
 
+#include <amxd/amxd_dm.h>
+#include <amxd/amxd_object.h>
+#include <amxd/amxd_object_event.h>
+#include <amxd/amxd_transaction.h>
+#include <amxd/amxd_action.h>
+#include <amxd/amxd_path.h>
+#include <amxc/amxc_string.h>
+
 #define ME "libperiodicup"
 #define str_empty(str) (str == NULL || str[0] == '\0')
 
@@ -163,6 +171,34 @@ exit:
     return format;
 }
 
+static char* get_dm_value(const char* fullPath) {
+    amxd_path_t path;
+    amxc_var_t refValues;
+    char* result = NULL;
+
+    amxc_var_init(&refValues);
+    amxd_path_init(&path, fullPath);
+
+    int ret = amxb_get(amxb_be_who_has_ex(amxd_path_get(&path, AMXD_OBJECT_TERMINATE), true), fullPath, 0, &refValues, 3);
+    if(ret == 0) {
+        amxc_var_t* refValue = amxc_var_get_first(&refValues);
+        if(refValue) {
+            amxc_var_t* refParam = amxc_var_get_first(refValue);
+            if(refParam) {
+                const amxc_var_t* leaf = amxc_var_get_first(refParam);
+                const cstring_t value = amxc_var_constcast(cstring_t, leaf);
+                if(value) {
+                    result = strdup(value);
+                }
+            }
+        }
+    }
+
+    amxc_var_clean(&refValues);
+    amxd_path_clean(&path);
+    return result;
+}
+
 static void pfu_http_request(pfu_file_t* file, pfu_profile_t* profile, amxc_var_t* dm) {
     amxc_var_t* http_dm = GETP_ARG(dm, "0.1.");
     amxc_var_t* profile_dm = GETP_ARG(dm, "0.0.");
@@ -190,7 +226,20 @@ static void pfu_http_request(pfu_file_t* file, pfu_profile_t* profile, amxc_var_
     if(strcmp(GET_CHAR(profile_dm, "Protocol"), "HTTPS") == 0) {
         ftx_request_set_ca_certificates(req, GET_CHAR(http_dm, "CACert"), GET_CHAR(http_dm, "CAPath"));
         if(!str_empty(GET_CHAR(http_dm, "ClientCert"))) {
-            ftx_request_set_client_certificates(req, NULL, GET_CHAR(http_dm, "ClientCert"), GET_CHAR(http_dm, "PrivateKey"));
+            const char* privkey = GET_CHAR(http_dm, "PrivateKey");
+            const char* needsfree = NULL;
+            const char* engine = NULL;
+            if(privkey && (privkey[0] != '/')) {
+                privkey = get_dm_value(privkey);
+                needsfree = privkey;
+                if(!privkey) {
+                    privkey = "";
+                } else if(strncmp(privkey, "pkcs11:", 7) == 0) {
+                    engine = "pkcs11";
+                }
+            }
+            ftx_request_set_client_certificates(req, engine, GET_CHAR(http_dm, "ClientCert"), privkey);
+            free((char*) needsfree);
         }
     }
     ftx_request_set_target_file(req, file->file_url);
@@ -206,6 +255,7 @@ error:
 static void pfu_upload_timer_cb(UNUSED amxp_timer_t* timer, void* priv) {
     pfu_profile_t* profile = (pfu_profile_t*) priv;
     pfu_file_t* file = NULL;
+    const char* proto;
     amxc_var_t ret;
 
     amxc_var_init(&ret);
@@ -225,7 +275,8 @@ static void pfu_upload_timer_cb(UNUSED amxp_timer_t* timer, void* priv) {
             }
             when_failed_trace(rv, exit, ERROR, "Preupload callback failed");
         }
-        if(strcmp(GETP_CHAR(&ret, "0.0.Protocol"), "HTTP") == 0) {
+        proto = GETP_CHAR(&ret, "0.0.Protocol");
+        if((strcmp(proto, "HTTP") == 0) || (strcmp(proto, "HTTPS") == 0)) {
             pfu_http_request(file, profile, &ret);
         }
         break;
