@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release v0.5.0 - 2025-08-22(13:15:59 +0000)
+
+### Other
+
+- Path Taken Without Trailing Dot Causes Error in libfiletransfer
+
 ## Release v0.4.2 - 2025-07-31(10:43:47 +0000)
 
 ### Fixes
